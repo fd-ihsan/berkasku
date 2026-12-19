@@ -1,0 +1,123 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.35.x
+          cache: true
+
+      - name: Siapkan proyek Android
+        shell: bash
+        run: |
+          set -o pipefail
+          touch build.log
+          mkdir -p /tmp/bak
+          cp -r lib /tmp/bak/lib
+          cp pubspec.yaml analysis_options.yaml /tmp/bak/
+          flutter create --org id.ihsan --project-name berkasku --platforms android --no-pub . 2>&1 | tee -a build.log
+          rm -rf lib test
+          cp -r /tmp/bak/lib lib
+          cp /tmp/bak/pubspec.yaml /tmp/bak/analysis_options.yaml .
+          python3 tools/patch_android.py 2>&1 | tee -a build.log
+
+      - name: Ambil paket
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter pub get 2>&1 | tee -a build.log
+
+      - name: Analisis kode
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee -a build.log
+
+      - name: Build APK
+        shell: bash
+        run: |
+          set -o pipefail
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
+            --build-name "$VERSION" --build-number "$GITHUB_RUN_NUMBER" 2>&1 | tee -a build.log
+          cp build/app/outputs/flutter-apk/app-release.apk "berkasku-v$VERSION.apk"
+
+      - name: Tanda tangani APK (kunci rilis)
+        if: env.KEYSTORE_BASE64 != ''
+        shell: bash
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          "$BT/apksigner" sign --ks release.jks \
+            --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD "berkasku-v$VERSION.apk"
+          "$BT/apksigner" verify "berkasku-v$VERSION.apk"
+          rm -f release.jks
+
+      - name: Terbitkan rilis resmi
+        if: env.KEYSTORE_BASE64 != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$VERSION"
+          FILE="berkasku-v$VERSION.apk"
+          gh release create "$TAG" "$FILE" --title "Berkasku $VERSION" \
+            --notes "Build #$GITHUB_RUN_NUMBER" --latest \
+            || gh release upload "$TAG" "$FILE" --clobber
+
+      - name: Terbitkan APK uji (kunci sementara)
+        if: env.KEYSTORE_BASE64 == ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "uji-$GITHUB_RUN_NUMBER" "berkasku-v$VERSION.apk" \
+            --prerelease --title "APK uji #$GITHUB_RUN_NUMBER" \
+            --notes "Versi uji, ditandatangani kunci sementara. Tidak bisa dipakai untuk update ke versi resmi: hapus dulu aplikasinya sebelum memasang versi resmi."
+
+      - name: Laporkan error build
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Build gagal pada commit $GITHUB_SHA (run #$GITHUB_RUN_NUMBER)"
+            echo
+            echo '```'
+            tail -n 150 build.log 2>/dev/null || echo "(log kosong)"
+            echo '```'
+          } > issue.md
+          gh issue create -R "$GITHUB_REPOSITORY" \
+            --title "Build gagal #$GITHUB_RUN_NUMBER" --body-file issue.md || true
