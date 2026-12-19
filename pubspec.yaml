@@ -1,0 +1,28 @@
+name: berkasku
+description: Simpan berkas dan password pribadi dengan aman.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  crypto: ^3.0.3
+  flutter_secure_storage: ^9.2.2
+  local_auth: ^2.3.0
+  image_picker: ^1.1.2
+  file_picker: ^8.1.2
+  flutter_image_compress: ^2.3.0
+  pdfx: ^2.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

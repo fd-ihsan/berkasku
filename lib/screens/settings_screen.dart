@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+
+import '../security.dart';
+import '../storage.dart';
+import '../widgets/common.dart';
+import 'pin_screens.dart';
+
+const String kAppVersion = '0.1.0';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, required this.store, required this.sec});
+
+  final Store store;
+  final Security sec;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final Future<int> _bytes = widget.store.storageBytes();
+
+  Security get sec => widget.sec;
+
+  Future<bool> _verify(String title) async {
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => PinVerifyScreen(sec: sec, title: title)),
+    );
+    return ok == true;
+  }
+
+  Future<void> _createPin() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => PinSetupScreen(sec: sec)),
+    );
+  }
+
+  Future<void> _changePin() async {
+    if (!await _verify('Masukkan PIN lama')) return;
+    if (!mounted) return;
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => PinSetupScreen(sec: sec, title: 'Ubah PIN')),
+    );
+    if (ok == true && mounted) snack(context, 'PIN diganti');
+  }
+
+  Future<void> _removePin() async {
+    if (!await _verify('Masukkan PIN untuk menghapus')) return;
+    if (!mounted) return;
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus PIN?',
+      message: 'Aplikasi akan terbuka tanpa PIN dan sidik jari ikut dimatikan.',
+      yes: 'Hapus PIN',
+      danger: true,
+    );
+    if (ok) await sec.removePin();
+  }
+
+  Future<void> _toggleBio(bool on) async {
+    if (!on) {
+      await sec.setBiometric(false);
+      return;
+    }
+    final can = await sec.canUseBiometric();
+    if (!can) {
+      if (mounted) {
+        snack(context, 'HP belum mendukung atau belum ada sidik jari yang terdaftar.');
+      }
+      return;
+    }
+    final ok = await sec.external(sec.authenticateBiometric);
+    if (ok) await sec.setBiometric(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pengaturan')),
+      body: ListenableBuilder(
+        listenable: sec,
+        builder: (context, _) => ListView(
+          children: [
+            const _Header('Keamanan'),
+            if (!sec.hasPin)
+              ListTile(
+                leading: const Icon(Icons.pin_outlined),
+                title: const Text('Buat PIN'),
+                subtitle: const Text('Belum ada PIN. Disarankan diaktifkan.'),
+                onTap: _createPin,
+              )
+            else ...[
+              ListTile(
+                leading: const Icon(Icons.check_circle_outline),
+                title: const Text('PIN aktif'),
+                subtitle: const Text('Aplikasi terkunci saat ditinggalkan lebih dari 30 detik.'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('Ubah PIN'),
+                onTap: _changePin,
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.fingerprint),
+                title: const Text('Sidik jari / wajah'),
+                subtitle: const Text('Buka aplikasi tanpa mengetik PIN.'),
+                value: sec.biometricOn,
+                onChanged: _toggleBio,
+              ),
+              ListTile(
+                leading: const Icon(Icons.lock_open_outlined),
+                title: const Text('Hapus PIN'),
+                onTap: _removePin,
+              ),
+            ],
+            const Divider(),
+            const _Header('Penyimpanan'),
+            FutureBuilder<int>(
+              future: _bytes,
+              builder: (context, snap) => ListTile(
+                leading: const Icon(Icons.sd_storage_outlined),
+                title: const Text('Terpakai di HP'),
+                subtitle: Text(snap.hasData ? fmtBytes(snap.data!) : 'Menghitung...'),
+              ),
+            ),
+            const ListTile(
+              leading: Icon(Icons.cloud_outlined),
+              title: Text('Sinkron Google Drive'),
+              subtitle: Text('Segera hadir di versi berikutnya.'),
+            ),
+            const Divider(),
+            const _Header('Tentang'),
+            const ListTile(
+              leading: Icon(Icons.info_outline),
+              title: Text('Berkasku'),
+              subtitle: Text('Versi $kAppVersion'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+}

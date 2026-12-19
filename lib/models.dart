@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+
+class Profile {
+  Profile({required this.id, required this.name});
+
+  final String id;
+  String name;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+
+  factory Profile.fromJson(Map<String, dynamic> j) =>
+      Profile(id: j['id'] as String, name: j['name'] as String);
+}
+
+class DocCategory {
+  const DocCategory(this.name, this.icon);
+  final String name;
+  final IconData icon;
+}
+
+const List<DocCategory> kCategories = [
+  DocCategory('Identitas', Icons.badge_outlined),
+  DocCategory('Kendaraan', Icons.directions_car_outlined),
+  DocCategory('Pendidikan', Icons.school_outlined),
+  DocCategory('Properti', Icons.home_work_outlined),
+  DocCategory('Keuangan', Icons.account_balance_outlined),
+  DocCategory('Kesehatan', Icons.health_and_safety_outlined),
+  DocCategory('Pekerjaan', Icons.work_outline),
+  DocCategory('Lainnya', Icons.folder_outlined),
+];
+
+IconData categoryIcon(String name) {
+  for (final c in kCategories) {
+    if (c.name == name) return c.icon;
+  }
+  return Icons.folder_outlined;
+}
+
+class Doc {
+  Doc({
+    required this.id,
+    required this.profileId,
+    required this.title,
+    required this.category,
+    required this.tags,
+    required this.note,
+    required this.type,
+    required this.pages,
+    required this.createdAt,
+    required this.updatedAt,
+    this.expiry,
+  });
+
+  final String id;
+  final String profileId;
+  String title;
+  String category;
+  List<String> tags;
+  String note;
+
+  /// 'image' atau 'pdf'
+  final String type;
+
+  /// Path relatif terhadap folder penyimpanan aplikasi.
+  final List<String> pages;
+  DateTime? expiry;
+  final DateTime createdAt;
+  DateTime updatedAt;
+
+  bool get isPdf => type == 'pdf';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'profileId': profileId,
+        'title': title,
+        'category': category,
+        'tags': tags,
+        'note': note,
+        'type': type,
+        'pages': pages,
+        'expiry': expiry?.toIso8601String(),
+        'createdAt': createdAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
+      };
+
+  factory Doc.fromJson(Map<String, dynamic> j) => Doc(
+        id: j['id'] as String,
+        profileId: j['profileId'] as String,
+        title: j['title'] as String,
+        category: (j['category'] as String?) ?? 'Lainnya',
+        tags: ((j['tags'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        note: (j['note'] as String?) ?? '',
+        type: (j['type'] as String?) ?? 'image',
+        pages: ((j['pages'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        expiry: j['expiry'] == null ? null : DateTime.tryParse(j['expiry'] as String),
+        createdAt: DateTime.tryParse((j['createdAt'] as String?) ?? '') ?? DateTime.now(),
+        updatedAt: DateTime.tryParse((j['updatedAt'] as String?) ?? '') ?? DateTime.now(),
+      );
+}

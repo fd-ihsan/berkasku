@@ -1,0 +1,166 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:local_auth/local_auth.dart';
+
+enum PinResult { ok, wrong, locked }
+
+class Security extends ChangeNotifier {
+  static const _storage = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+  );
+  final LocalAuthentication _auth = LocalAuthentication();
+
+  String? _salt;
+  String? _hash;
+  bool biometricOn = false;
+
+  /// Layar sambutan (tawaran buat PIN) sudah pernah ditampilkan.
+  bool setupSeen = false;
+  int _fails = 0;
+  DateTime? _lockedUntil;
+
+  /// True saat aplikasi sengaja membuka layar lain (kamera, pemilih file),
+  /// agar kunci otomatis tidak menyala saat kembali.
+  bool externalActive = false;
+
+  bool get hasPin => _hash != null && _salt != null;
+
+  Duration get lockRemaining {
+    final u = _lockedUntil;
+    if (u == null) return Duration.zero;
+    final d = u.difference(DateTime.now());
+    return d.isNegative ? Duration.zero : d;
+  }
+
+  Future<void> load() async {
+    try {
+      _salt = await _storage.read(key: 'pin_salt');
+      _hash = await _storage.read(key: 'pin_hash');
+      biometricOn = (await _storage.read(key: 'bio')) == '1';
+      setupSeen = (await _storage.read(key: 'setup_seen')) == '1';
+      _fails = int.tryParse(await _storage.read(key: 'fails') ?? '0') ?? 0;
+      final u = await _storage.read(key: 'until');
+      _lockedUntil =
+          u == null ? null : DateTime.fromMillisecondsSinceEpoch(int.tryParse(u) ?? 0);
+    } catch (_) {
+      // Penyimpanan aman rusak (mis. setelah restore): anggap belum ada PIN.
+      _salt = null;
+      _hash = null;
+      biometricOn = false;
+      try {
+        await _storage.deleteAll();
+      } catch (_) {}
+    }
+  }
+
+  String _hashPin(String pin, String salt) {
+    final hmac = Hmac(sha256, utf8.encode(salt));
+    List<int> d = utf8.encode(pin);
+    for (var i = 0; i < 20000; i++) {
+      d = hmac.convert(d).bytes;
+    }
+    return base64Encode(d);
+  }
+
+  Future<void> markSetupSeen() async {
+    setupSeen = true;
+    await _storage.write(key: 'setup_seen', value: '1');
+    notifyListeners();
+  }
+
+  Future<void> setPin(String pin) async {
+    final rnd = Random.secure();
+    final salt = base64Encode(List<int>.generate(16, (_) => rnd.nextInt(256)));
+    final hash = _hashPin(pin, salt);
+    await _storage.write(key: 'pin_salt', value: salt);
+    await _storage.write(key: 'pin_hash', value: hash);
+    _salt = salt;
+    _hash = hash;
+    _fails = 0;
+    _lockedUntil = null;
+    await _storage.write(key: 'fails', value: '0');
+    await _storage.delete(key: 'until');
+    await markSetupSeen();
+  }
+
+  Future<PinResult> verify(String pin) async {
+    if (lockRemaining > Duration.zero) return PinResult.locked;
+    final salt = _salt;
+    final hash = _hash;
+    if (salt == null || hash == null) return PinResult.wrong;
+    if (_hashPin(pin, salt) == hash) {
+      _fails = 0;
+      _lockedUntil = null;
+      await _storage.write(key: 'fails', value: '0');
+      await _storage.delete(key: 'until');
+      return PinResult.ok;
+    }
+    _fails++;
+    await _storage.write(key: 'fails', value: '$_fails');
+    if (_fails >= 5) {
+      final secs = min(30 * (_fails - 4), 600);
+      _lockedUntil = DateTime.now().add(Duration(seconds: secs));
+      await _storage.write(
+          key: 'until', value: '${_lockedUntil!.millisecondsSinceEpoch}');
+      return PinResult.locked;
+    }
+    return PinResult.wrong;
+  }
+
+  Future<void> removePin() async {
+    for (final k in ['pin_salt', 'pin_hash', 'bio', 'fails', 'until']) {
+      await _storage.delete(key: k);
+    }
+    _salt = null;
+    _hash = null;
+    biometricOn = false;
+    _fails = 0;
+    _lockedUntil = null;
+    notifyListeners();
+  }
+
+  // ---------- Sidik jari / wajah ----------
+
+  Future<bool> canUseBiometric() async {
+    try {
+      if (!await _auth.isDeviceSupported()) return false;
+      if (!await _auth.canCheckBiometrics) return false;
+      final list = await _auth.getAvailableBiometrics();
+      return list.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> authenticateBiometric() async {
+    try {
+      return await _auth.authenticate(
+        localizedReason: 'Buka Berkasku',
+        options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> setBiometric(bool on) async {
+    if (on && !hasPin) return;
+    biometricOn = on;
+    await _storage.write(key: 'bio', value: on ? '1' : '0');
+    notifyListeners();
+  }
+
+  /// Jalankan aksi yang membuka layar eksternal tanpa memicu kunci otomatis.
+  Future<T> external<T>(Future<T> Function() action) async {
+    externalActive = true;
+    try {
+      return await action();
+    } finally {
+      externalActive = false;
+    }
+  }
+}

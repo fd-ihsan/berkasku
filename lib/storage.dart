@@ -1,0 +1,235 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'models.dart';
+
+/// Sisi terpendek foto setelah dikompres (px). 1200 => foto 4:3 jadi ~1600x1200.
+const int kImageMinSide = 1200;
+const int kImageQuality = 80;
+
+String newId() {
+  final r = Random.secure();
+  return DateTime.now().microsecondsSinceEpoch.toRadixString(36) +
+      r.nextInt(1 << 31).toRadixString(36);
+}
+
+class Store extends ChangeNotifier {
+  late Directory root;
+  List<Profile> profiles = [];
+  List<Doc> docs = [];
+  String currentProfileId = '';
+
+  File get _dbFile => File(p.join(root.path, 'db.json'));
+
+  Profile get currentProfile =>
+      profiles.firstWhere((e) => e.id == currentProfileId, orElse: () => profiles.first);
+
+  Future<void> load() async {
+    final base = await getApplicationDocumentsDirectory();
+    root = Directory(p.join(base.path, 'berkasku'));
+    await root.create(recursive: true);
+
+    if (await _dbFile.exists()) {
+      try {
+        final j = jsonDecode(await _dbFile.readAsString()) as Map<String, dynamic>;
+        profiles = ((j['profiles'] as List?) ?? const [])
+            .map((e) => Profile.fromJson(e as Map<String, dynamic>))
+            .toList();
+        docs = ((j['docs'] as List?) ?? const [])
+            .map((e) => Doc.fromJson(e as Map<String, dynamic>))
+            .toList();
+        currentProfileId = (j['current'] as String?) ?? '';
+      } catch (_) {
+        // db rusak: mulai dari kosong, file tetap ada di folder.
+      }
+    }
+    if (profiles.isEmpty) {
+      profiles = [Profile(id: newId(), name: 'Saya')];
+    }
+    if (!profiles.any((e) => e.id == currentProfileId)) {
+      currentProfileId = profiles.first.id;
+    }
+    await _save();
+  }
+
+  Future<void> _save() async {
+    final tmp = File('${_dbFile.path}.tmp');
+    await tmp.writeAsString(jsonEncode({
+      'profiles': profiles.map((e) => e.toJson()).toList(),
+      'docs': docs.map((e) => e.toJson()).toList(),
+      'current': currentProfileId,
+    }));
+    await tmp.rename(_dbFile.path);
+  }
+
+  File fileOf(String rel) => File(p.join(root.path, rel));
+
+  // ---------- Profil ----------
+
+  Future<void> switchProfile(String id) async {
+    if (id == currentProfileId) return;
+    currentProfileId = id;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> addProfile(String name) async {
+    final pr = Profile(id: newId(), name: name);
+    profiles.add(pr);
+    currentProfileId = pr.id;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> renameProfile(String id, String name) async {
+    final i = profiles.indexWhere((e) => e.id == id);
+    if (i < 0) return;
+    profiles[i].name = name;
+    await _save();
+    notifyListeners();
+  }
+
+  /// Mengembalikan false jika ini profil terakhir (tidak boleh dihapus).
+  Future<bool> deleteProfile(String id) async {
+    if (profiles.length <= 1) return false;
+    profiles.removeWhere((e) => e.id == id);
+    docs.removeWhere((d) => d.profileId == id);
+    final dir = Directory(p.join(root.path, id));
+    if (await dir.exists()) await dir.delete(recursive: true);
+    if (currentProfileId == id) currentProfileId = profiles.first.id;
+    await _save();
+    notifyListeners();
+    return true;
+  }
+
+  int docCount(String profileId) => docs.where((d) => d.profileId == profileId).length;
+
+  // ---------- Berkas ----------
+
+  Doc? docById(String id) {
+    for (final d in docs) {
+      if (d.id == id) return d;
+    }
+    return null;
+  }
+
+  List<Doc> search(String query, String? category) {
+    final words = query.trim().toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final list = docs.where((d) {
+      if (d.profileId != currentProfileId) return false;
+      if (category != null && d.category != category) return false;
+      if (words.isEmpty) return true;
+      final hay = '${d.title} ${d.category} ${d.tags.join(' ')} ${d.note}'.toLowerCase();
+      return words.every((w) => hay.contains(w));
+    }).toList();
+    list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return list;
+  }
+
+  Future<void> _saveImage(String src, String dst) async {
+    try {
+      final r = await FlutterImageCompress.compressAndGetFile(
+        src,
+        dst,
+        minWidth: kImageMinSide,
+        minHeight: kImageMinSide,
+        quality: kImageQuality,
+        format: CompressFormat.jpeg,
+      );
+      if (r == null) await File(src).copy(dst);
+    } catch (_) {
+      await File(src).copy(dst);
+    }
+  }
+
+  Future<Doc> createDoc({
+    required String title,
+    required String category,
+    required List<String> tags,
+    required String note,
+    required DateTime? expiry,
+    required String type,
+    required List<String> sources,
+  }) async {
+    final id = newId();
+    final rel = p.join(currentProfileId, id);
+    final dir = Directory(p.join(root.path, rel));
+    await dir.create(recursive: true);
+    final pages = <String>[];
+    try {
+      for (var i = 0; i < sources.length; i++) {
+        final name = type == 'pdf' ? 'berkas.pdf' : 'hal${i + 1}.jpg';
+        final dst = p.join(dir.path, name);
+        if (type == 'pdf') {
+          await File(sources[i]).copy(dst);
+        } else {
+          await _saveImage(sources[i], dst);
+        }
+        pages.add(p.join(rel, name));
+      }
+    } catch (_) {
+      if (await dir.exists()) await dir.delete(recursive: true);
+      rethrow;
+    }
+    final now = DateTime.now();
+    final doc = Doc(
+      id: id,
+      profileId: currentProfileId,
+      title: title,
+      category: category,
+      tags: tags,
+      note: note,
+      type: type,
+      pages: pages,
+      expiry: expiry,
+      createdAt: now,
+      updatedAt: now,
+    );
+    docs.add(doc);
+    await _save();
+    notifyListeners();
+    return doc;
+  }
+
+  Future<void> updateDoc(
+    Doc doc, {
+    required String title,
+    required String category,
+    required List<String> tags,
+    required String note,
+    required DateTime? expiry,
+  }) async {
+    doc.title = title;
+    doc.category = category;
+    doc.tags = tags;
+    doc.note = note;
+    doc.expiry = expiry;
+    doc.updatedAt = DateTime.now();
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> deleteDoc(Doc doc) async {
+    final dir = Directory(p.join(root.path, doc.profileId, doc.id));
+    if (await dir.exists()) await dir.delete(recursive: true);
+    docs.removeWhere((d) => d.id == doc.id);
+    await _save();
+    notifyListeners();
+  }
+
+  Future<int> storageBytes() async {
+    var total = 0;
+    try {
+      await for (final e in root.list(recursive: true, followLinks: false)) {
+        if (e is File) total += await e.length();
+      }
+    } catch (_) {}
+    return total;
+  }
+}
