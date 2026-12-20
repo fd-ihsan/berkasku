@@ -1,13 +1,13 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import 'models.dart';
+import 'pdf_writer.dart';
 import 'security.dart';
 import 'storage.dart';
 import 'widgets/common.dart';
@@ -48,20 +48,11 @@ Future<void> shareDoc(
       await store.fileOf(doc.pages.first).copy(out.path);
       files.add(XFile(out.path, mimeType: 'application/pdf'));
     } else if (kind == ShareKind.pdf) {
-      final pdf = pw.Document();
-      for (final rel in doc.pages) {
-        final bytes = await store.fileOf(rel).readAsBytes();
-        final img = pw.MemoryImage(bytes);
-        pdf.addPage(
-          pw.Page(
-            pageFormat: PdfPageFormat.a4,
-            margin: const pw.EdgeInsets.all(16),
-            build: (_) => pw.Center(child: pw.Image(img, fit: pw.BoxFit.contain)),
-          ),
-        );
-      }
+      final jpegs = <Uint8List>[
+        for (final rel in doc.pages) await store.fileOf(rel).readAsBytes(),
+      ];
       final out = File(p.join(dir.path, '$name.pdf'));
-      await out.writeAsBytes(await pdf.save());
+      await out.writeAsBytes(buildPdfFromJpegs(jpegs));
       files.add(XFile(out.path, mimeType: 'application/pdf'));
     } else {
       final idx = kind == ShareKind.jpgPage ? [page.clamp(0, doc.pages.length - 1).toInt()] : List<int>.generate(doc.pages.length, (i) => i);

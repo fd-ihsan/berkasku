@@ -5,7 +5,7 @@ import '../storage.dart';
 import '../widgets/common.dart';
 import 'pin_screens.dart';
 
-const String kAppVersion = '0.4.0';
+const String kAppVersion = '0.4.1';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.store, required this.sec});
