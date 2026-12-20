@@ -12,17 +12,25 @@ import '../widgets/media_helpers.dart';
 import '../widgets/meta_fields.dart';
 
 class AddDocScreen extends StatefulWidget {
-  const AddDocScreen({super.key, required this.store, required this.sec});
+  const AddDocScreen({
+    super.key,
+    required this.store,
+    required this.sec,
+    this.initialCategory,
+  });
 
   final Store store;
   final Security sec;
+
+  /// Kategori awal (terisi otomatis jika dibuka dari dalam sebuah kategori).
+  final String? initialCategory;
 
   @override
   State<AddDocScreen> createState() => _AddDocScreenState();
 }
 
 class _AddDocScreenState extends State<AddDocScreen> {
-  final MetaDraft _draft = MetaDraft();
+  late final MetaDraft _draft = MetaDraft(category: widget.initialCategory);
   final ImagePicker _picker = ImagePicker();
   final List<String> _paths = [];
   String? _type; // 'image' | 'pdf'
@@ -96,11 +104,16 @@ class _AddDocScreenState extends State<AddDocScreen> {
   }
 
   Future<void> _save() async {
+    if (_draft.category == null) {
+      setState(() => _draft.categoryError = true);
+      snack(context, 'Pilih kategori dulu');
+      return;
+    }
     setState(() => _saving = true);
     try {
       await widget.store.createDoc(
         title: _draft.title.text.trim(),
-        category: _draft.category,
+        category: _draft.category!,
         tags: _draft.tagList,
         note: _draft.note.text.trim(),
         expiry: _draft.expiry,

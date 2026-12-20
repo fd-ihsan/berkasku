@@ -5,7 +5,7 @@ import 'common.dart';
 
 /// Data isian (judul, kategori, label, masa berlaku, catatan).
 class MetaDraft {
-  MetaDraft();
+  MetaDraft({this.category});
 
   MetaDraft.from(Doc d) {
     title.text = d.title;
@@ -18,7 +18,8 @@ class MetaDraft {
   final TextEditingController title = TextEditingController();
   final TextEditingController tags = TextEditingController();
   final TextEditingController note = TextEditingController();
-  String category = kCategories.first.name;
+  String? category;
+  bool categoryError = false;
   DateTime? expiry;
 
   List<String> get tagList => tags.text
@@ -84,21 +85,23 @@ class _MetaFieldsState extends State<MetaFields> {
         ),
         const SizedBox(height: 14),
         InputDecorator(
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Kategori',
-            border: OutlineInputBorder(),
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            border: const OutlineInputBorder(),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            errorText: (d.categoryError && d.category == null) ? 'Pilih kategori dulu' : null,
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
               value: d.category,
+              hint: const Text('Pilih kategori'),
               isExpanded: true,
               items: [
                 for (final c in kCategories)
                   DropdownMenuItem(
                     value: c.name,
                     child: Row(children: [
-                      Icon(c.icon, size: 20),
+                      Icon(c.icon, size: 20, color: c.color),
                       const SizedBox(width: 10),
                       Text(c.name),
                     ]),
@@ -107,6 +110,7 @@ class _MetaFieldsState extends State<MetaFields> {
               onChanged: (v) {
                 if (v != null) {
                   d.category = v;
+                  d.categoryError = false;
                   _changed();
                 }
               },

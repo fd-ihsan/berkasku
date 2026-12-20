@@ -287,7 +287,7 @@ class _EditDocScreenState extends State<EditDocScreen> {
     await widget.store.updateDoc(
       widget.doc,
       title: _draft.title.text.trim(),
-      category: _draft.category,
+      category: _draft.category ?? widget.doc.category,
       tags: _draft.tagList,
       note: _draft.note.text.trim(),
       expiry: _draft.expiry,

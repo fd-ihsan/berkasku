@@ -34,6 +34,13 @@ class _FilesTabState extends State<FilesTab> {
 
   bool get _listMode => _search.text.trim().isNotEmpty || _category != null;
 
+  void _backToMain() {
+    setState(() {
+      _category = null;
+      _search.clear();
+    });
+  }
+
   void _openProfiles() {
     showModalBottomSheet<void>(
       context: context,
@@ -47,7 +54,11 @@ class _FilesTabState extends State<FilesTab> {
     await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => AddDocScreen(store: widget.store, sec: widget.sec),
+        builder: (_) => AddDocScreen(
+          store: widget.store,
+          sec: widget.sec,
+          initialCategory: _category,
+        ),
       ),
     );
   }
@@ -70,7 +81,12 @@ class _FilesTabState extends State<FilesTab> {
         final store = widget.store;
         final name = store.currentProfile.name;
         final total = store.docCount(store.currentProfileId);
-        return Scaffold(
+        return PopScope(
+          canPop: !_listMode,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop) _backToMain();
+          },
+          child: Scaffold(
           appBar: AppBar(
             titleSpacing: 12,
             title: InkWell(
@@ -151,6 +167,7 @@ class _FilesTabState extends State<FilesTab> {
             icon: const Icon(Icons.add),
             label: const Text('Tambah'),
           ),
+        ),
         );
       },
     );
@@ -164,19 +181,43 @@ class _FilesTabState extends State<FilesTab> {
       children: [
         if (_category != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: InputChip(
-                avatar: Icon(categoryIcon(_category!), size: 18, color: categoryColor(_category!)),
-                label: Text('${_category!} (${docs.length})'),
-                onDeleted: () => setState(() => _category = null),
-              ),
+            padding: const EdgeInsets.fromLTRB(6, 0, 16, 4),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Kembali',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _backToMain,
+                ),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: categoryColor(_category!),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(categoryIcon(_category!), color: Colors.white, size: 18),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${_category!} (${docs.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
           ),
         Expanded(
           child: docs.isEmpty
-              ? _message(Icons.search_off, 'Tidak ada berkas yang cocok.')
+              ? _message(
+                  Icons.search_off,
+                  (_category != null && _search.text.trim().isEmpty)
+                      ? 'Belum ada berkas di kategori ini.\nTekan "Tambah" untuk menambah.'
+                      : 'Tidak ada berkas yang cocok.',
+                )
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 96, top: 4),
                   itemCount: docs.length,
