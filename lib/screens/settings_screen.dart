@@ -5,7 +5,7 @@ import '../storage.dart';
 import '../widgets/common.dart';
 import 'pin_screens.dart';
 
-const String kAppVersion = '0.1.0';
+const String kAppVersion = '0.2.0';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.store, required this.sec});
@@ -18,7 +18,24 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final Future<int> _bytes = widget.store.storageBytes();
+  late Future<int> _bytes = widget.store.storageBytes();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_refreshBytes);
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_refreshBytes);
+    super.dispose();
+  }
+
+  void _refreshBytes() {
+    if (!mounted) return;
+    setState(() => _bytes = widget.store.storageBytes());
+  }
 
   Security get sec => widget.sec;
 

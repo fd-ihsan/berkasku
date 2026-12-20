@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Menyesuaikan folder android/ hasil `flutter create` untuk Berkasku.
 
+- UCropActivity (editor crop/rotasi dari image_cropper)
 - Izin: INTERNET (sinkron Drive nanti) dan USE_BIOMETRIC (sidik jari)
 - Nama aplikasi: Berkasku
 - allowBackup=false (agar PIN di penyimpanan aman tidak rusak saat restore)
@@ -31,6 +32,15 @@ s = re.sub(r'android:label="[^"]*"', 'android:label="Berkasku"', s, count=1)
 
 if "android:allowBackup" not in s:
     s = s.replace("<application", '<application\n        android:allowBackup="false"', 1)
+
+ucrop = (
+    '        <activity\n'
+    '            android:name="com.yalantis.ucrop.UCropActivity"\n'
+    '            android:screenOrientation="portrait"\n'
+    '            android:theme="@style/Theme.AppCompat.Light.NoActionBar"/>\n'
+)
+if "UCropActivity" not in s:
+    s = s.replace("</application>", ucrop + "    </application>", 1)
 
 with open(MANIFEST, "w", encoding="utf-8") as f:
     f.write(s)

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'screens/home_screen.dart';
 import 'screens/lock_screen.dart';
 import 'screens/pin_screens.dart';
+import 'screens/shell.dart';
 import 'security.dart';
 import 'storage.dart';
 
@@ -22,7 +22,7 @@ class BerkaskuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF0F766E);
+    const seed = Color(0xFF2F6FED);
     return MaterialApp(
       title: 'Berkasku',
       debugShowCheckedModeBanner: false,
@@ -100,7 +100,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
         if (!sec.hasPin && !sec.setupSeen) {
           return WelcomeScreen(sec: sec);
         }
-        return HomeScreen(store: widget.store, sec: sec);
+        return MainShell(store: widget.store, sec: sec);
       },
     );
   }

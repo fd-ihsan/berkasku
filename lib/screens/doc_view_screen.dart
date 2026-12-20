@@ -4,17 +4,34 @@ import 'package:flutter/material.dart';
 import 'package:pdfx/pdfx.dart';
 
 import '../models.dart';
+import '../security.dart';
 import '../storage.dart';
 import '../widgets/common.dart';
+import '../widgets/media_helpers.dart';
 import '../widgets/meta_fields.dart';
 
-class DocViewScreen extends StatelessWidget {
-  const DocViewScreen({super.key, required this.store, required this.docId});
+class DocViewScreen extends StatefulWidget {
+  const DocViewScreen({
+    super.key,
+    required this.store,
+    required this.docId,
+    required this.sec,
+  });
 
   final Store store;
   final String docId;
+  final Security sec;
 
-  Future<void> _delete(BuildContext context, Doc doc) async {
+  @override
+  State<DocViewScreen> createState() => _DocViewScreenState();
+}
+
+class _DocViewScreenState extends State<DocViewScreen> {
+  int _page = 0;
+
+  Store get store => widget.store;
+
+  Future<void> _delete(Doc doc) async {
     final ok = await confirmDialog(
       context,
       title: 'Hapus berkas?',
@@ -24,10 +41,19 @@ class DocViewScreen extends StatelessWidget {
     );
     if (!ok) return;
     await store.deleteDoc(doc);
-    if (context.mounted) Navigator.pop(context);
+    if (mounted) Navigator.pop(context);
   }
 
-  void _info(BuildContext context, Doc doc) {
+  Future<void> _editPage(Doc doc) async {
+    final index = _page.clamp(0, doc.pages.length - 1).toInt();
+    final src = store.fileOf(doc.pages[index]).path;
+    final out = await widget.sec.external(() => cropImagePath(src));
+    if (out == null || !mounted) return;
+    await store.replacePage(doc, index, out);
+    if (mounted) snack(context, 'Halaman ${index + 1} diperbarui');
+  }
+
+  void _info(Doc doc) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -73,29 +99,40 @@ class DocViewScreen extends StatelessWidget {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final doc = store.docById(docId);
+        final doc = store.docById(widget.docId);
         if (doc == null) return const Scaffold(body: SizedBox.shrink());
         return Scaffold(
           appBar: AppBar(
             title: Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
+              if (!doc.isPdf)
+                IconButton(
+                  tooltip: 'Potong / putar halaman ini',
+                  icon: const Icon(Icons.crop_rotate),
+                  onPressed: () => _editPage(doc),
+                ),
               IconButton(
                 tooltip: 'Detail',
                 icon: const Icon(Icons.info_outline),
-                onPressed: () => _info(context, doc),
+                onPressed: () => _info(doc),
               ),
-              IconButton(
-                tooltip: 'Ubah',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => EditDocScreen(store: store, doc: doc)),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Hapus',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(context, doc),
+              PopupMenuButton<String>(
+                onSelected: (v) {
+                  if (v == 'edit') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => EditDocScreen(store: store, doc: doc),
+                      ),
+                    );
+                  } else {
+                    _delete(doc);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Ubah data')),
+                  PopupMenuItem(value: 'delete', child: Text('Hapus')),
+                ],
               ),
             ],
           ),
@@ -104,6 +141,7 @@ class DocViewScreen extends StatelessWidget {
               : _ImagePages(
                   key: ValueKey(doc.id),
                   files: [for (final r in doc.pages) store.fileOf(r)],
+                  onPage: (i) => _page = i,
                 ),
         );
       },
@@ -112,9 +150,10 @@ class DocViewScreen extends StatelessWidget {
 }
 
 class _ImagePages extends StatefulWidget {
-  const _ImagePages({super.key, required this.files});
+  const _ImagePages({super.key, required this.files, required this.onPage});
 
   final List<File> files;
+  final ValueChanged<int> onPage;
 
   @override
   State<_ImagePages> createState() => _ImagePagesState();
@@ -129,7 +168,10 @@ class _ImagePagesState extends State<_ImagePages> {
       children: [
         PageView.builder(
           itemCount: widget.files.length,
-          onPageChanged: (i) => setState(() => _i = i),
+          onPageChanged: (i) {
+            widget.onPage(i);
+            setState(() => _i = i);
+          },
           itemBuilder: (context, i) => InteractiveViewer(
             minScale: 1,
             maxScale: 6,

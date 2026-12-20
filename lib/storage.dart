@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -211,6 +212,19 @@ class Store extends ChangeNotifier {
     doc.note = note;
     doc.expiry = expiry;
     doc.updatedAt = DateTime.now();
+    await _save();
+    notifyListeners();
+  }
+
+  /// Ganti isi satu halaman foto (hasil crop/putar) dan kompres ulang.
+  Future<void> replacePage(Doc doc, int index, String newSource) async {
+    if (doc.isPdf || index < 0 || index >= doc.pages.length) return;
+    final dst = fileOf(doc.pages[index]).path;
+    await _saveImage(newSource, dst);
+    doc.updatedAt = DateTime.now();
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
     await _save();
     notifyListeners();
   }

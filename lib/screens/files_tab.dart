@@ -1,0 +1,470 @@
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../security.dart';
+import '../storage.dart';
+import '../widgets/common.dart';
+import '../widgets/doc_card.dart';
+import 'add_doc_screen.dart';
+import 'doc_view_screen.dart';
+import 'pin_screens.dart';
+
+/// Kategori yang ditampilkan sebagai "kartu penting" di beranda.
+const Set<String> _kWalletCategories = {'Identitas', 'Kendaraan'};
+
+class FilesTab extends StatefulWidget {
+  const FilesTab({super.key, required this.store, required this.sec});
+
+  final Store store;
+  final Security sec;
+
+  @override
+  State<FilesTab> createState() => _FilesTabState();
+}
+
+class _FilesTabState extends State<FilesTab> {
+  final TextEditingController _search = TextEditingController();
+  String? _category;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool get _listMode => _search.text.trim().isNotEmpty || _category != null;
+
+  void _openProfiles() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => _ProfileSheet(store: widget.store),
+    );
+  }
+
+  Future<void> _add() async {
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddDocScreen(store: widget.store, sec: widget.sec),
+      ),
+    );
+  }
+
+  void _open(Doc d) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DocViewScreen(store: widget.store, docId: d.id, sec: widget.sec),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.store, widget.sec]),
+      builder: (context, _) {
+        final store = widget.store;
+        final name = store.currentProfile.name;
+        final total = store.docCount(store.currentProfileId);
+        return Scaffold(
+          appBar: AppBar(
+            titleSpacing: 12,
+            title: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: _openProfiles,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 17,
+                      backgroundColor: scheme.primary,
+                      child: Text(
+                        name.isEmpty ? '?' : name.substring(0, 1).toUpperCase(),
+                        style: TextStyle(
+                          color: scheme.onPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '$total berkas',
+                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Cari berkas, label, catatan...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => setState(() => _search.clear()),
+                          ),
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHigh,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(28),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: _listMode ? _listBody(store) : _dashboard(store, total)),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: _add,
+            icon: const Icon(Icons.add),
+            label: const Text('Tambah'),
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------- Mode daftar (hasil cari / filter kategori) ----------
+
+  Widget _listBody(Store store) {
+    final docs = store.search(_search.text, _category);
+    return Column(
+      children: [
+        if (_category != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                avatar: Icon(categoryIcon(_category!), size: 18, color: categoryColor(_category!)),
+                label: Text('${_category!} (${docs.length})'),
+                onDeleted: () => setState(() => _category = null),
+              ),
+            ),
+          ),
+        Expanded(
+          child: docs.isEmpty
+              ? _message(Icons.search_off, 'Tidak ada berkas yang cocok.')
+              : ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 96, top: 4),
+                  itemCount: docs.length,
+                  itemBuilder: (context, i) =>
+                      DocTile(doc: docs[i], store: store, onTap: () => _open(docs[i])),
+                ),
+        ),
+      ],
+    );
+  }
+
+  // ---------- Mode beranda ----------
+
+  Widget _dashboard(Store store, int total) {
+    final scheme = Theme.of(context).colorScheme;
+    final all = store.search('', null);
+    final cards = all.where((d) => _kWalletCategories.contains(d.category)).take(8).toList();
+    final soonLimit = DateTime.now().add(const Duration(days: 60));
+    final soon = all.where((d) => d.expiry != null && d.expiry!.isBefore(soonLimit)).toList()
+      ..sort((a, b) => a.expiry!.compareTo(b.expiry!));
+    final recent = all.take(5).toList();
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 96),
+      children: [
+        if (!widget.sec.hasPin) _pinBanner(scheme),
+        if (total == 0) _firstTimeCard(scheme),
+        if (cards.isNotEmpty) ...[
+          _section('Kartu penting'),
+          SizedBox(
+            height: 160,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: cards.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, i) =>
+                  DocCard(doc: cards[i], store: store, onTap: () => _open(cards[i])),
+            ),
+          ),
+        ],
+        if (soon.isNotEmpty) ...[
+          _section('Segera berakhir'),
+          for (final d in soon.take(5)) DocTile(doc: d, store: store, onTap: () => _open(d)),
+        ],
+        _section('Kategori'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 2.2,
+            children: [
+              for (final c in kCategories)
+                _CategoryTile(
+                  category: c,
+                  count: all.where((d) => d.category == c.name).length,
+                  onTap: () => setState(() => _category = c.name),
+                ),
+            ],
+          ),
+        ),
+        if (recent.isNotEmpty) ...[
+          _section('Terbaru'),
+          for (final d in recent) DocTile(doc: d, store: store, onTap: () => _open(d)),
+        ],
+      ],
+    );
+  }
+
+  Widget _section(String title) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+      );
+
+  Widget _message(IconData icon, String text) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 60, color: Theme.of(context).colorScheme.outline),
+              const SizedBox(height: 12),
+              Text(text, textAlign: TextAlign.center),
+            ],
+          ),
+        ),
+      );
+
+  Widget _firstTimeCard(ColorScheme scheme) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(22),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.document_scanner_outlined, size: 40, color: scheme.onPrimaryContainer),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              'Belum ada berkas. Tekan "Tambah" lalu pilih Scan untuk memotret KTP, '
+              'KK, atau berkas lain.',
+              style: TextStyle(color: scheme.onPrimaryContainer),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pinBanner(ColorScheme scheme) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.shield_outlined, color: scheme.onTertiaryContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Gunakan PIN agar data lebih aman.',
+              style: TextStyle(color: scheme.onTertiaryContainer),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => PinSetupScreen(sec: widget.sec)),
+            ),
+            child: const Text('Buat PIN'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryTile extends StatelessWidget {
+  const _CategoryTile({required this.category, required this.count, required this.onTap});
+
+  final DocCategory category;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = category.color;
+    return Material(
+      color: c.withAlpha(34),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(12)),
+                child: Icon(category.icon, color: Colors.white, size: 22),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      category.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      '$count berkas',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileSheet extends StatelessWidget {
+  const _ProfileSheet({required this.store});
+
+  final Store store;
+
+  Future<void> _add(BuildContext context) async {
+    final name = await askText(context, title: 'Profil baru', label: 'Nama (mis. Istri, Ibu)');
+    if (name == null || name.isEmpty) return;
+    await store.addProfile(name);
+    if (context.mounted) Navigator.pop(context);
+  }
+
+  Future<void> _rename(BuildContext context, Profile pr) async {
+    final name = await askText(context, title: 'Ganti nama', initial: pr.name, label: 'Nama');
+    if (name == null || name.isEmpty) return;
+    await store.renameProfile(pr.id, name);
+  }
+
+  Future<void> _delete(BuildContext context, Profile pr) async {
+    final n = store.docCount(pr.id);
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus profil "${pr.name}"?',
+      message: 'Semua berkas di profil ini ($n berkas) akan dihapus dari HP.',
+      yes: 'Hapus',
+      danger: true,
+    );
+    if (!ok) return;
+    final done = await store.deleteProfile(pr.id);
+    if (!done && context.mounted) snack(context, 'Profil terakhir tidak bisa dihapus');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('Pilih profil', style: Theme.of(context).textTheme.titleMedium),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final pr in store.profiles)
+                      ListTile(
+                        leading: Icon(pr.id == store.currentProfileId
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off),
+                        title: Text(pr.name),
+                        subtitle: Text('${store.docCount(pr.id)} berkas'),
+                        onTap: () async {
+                          await store.switchProfile(pr.id);
+                          if (context.mounted) Navigator.pop(context);
+                        },
+                        trailing: PopupMenuButton<String>(
+                          onSelected: (v) =>
+                              v == 'rename' ? _rename(context, pr) : _delete(context, pr),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'rename', child: Text('Ganti nama')),
+                            PopupMenuItem(value: 'delete', child: Text('Hapus')),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.person_add_alt_1_outlined),
+                title: const Text('Tambah profil'),
+                onTap: () => _add(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,247 @@
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../storage.dart';
+import 'common.dart';
+
+/// Label masa berlaku: merah jika lewat, oranye jika <= 60 hari.
+class ExpiryChip extends StatelessWidget {
+  const ExpiryChip({super.key, required this.doc, this.onDark = false});
+
+  final Doc doc;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = doc.expiry;
+    if (e == null) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final days = e.difference(now).inDays;
+    late final String text;
+    late final Color bg;
+    late final Color fg;
+    if (e.isBefore(now)) {
+      text = 'Kedaluwarsa';
+      bg = Colors.red.shade600;
+      fg = Colors.white;
+    } else if (days <= 60) {
+      text = days == 0 ? 'Hari ini' : '$days hari lagi';
+      bg = Colors.orange.shade700;
+      fg = Colors.white;
+    } else {
+      text = fmtDate(e);
+      bg = onDark ? Colors.white24 : scheme.surfaceContainerHighest;
+      fg = onDark ? Colors.white : scheme.onSurfaceVariant;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+      child: Text(text, style: TextStyle(fontSize: 11.5, color: fg, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+/// Kartu besar bergaya dompet untuk berkas penting (KTP, SIM, STNK, dst).
+class DocCard extends StatelessWidget {
+  const DocCard({
+    super.key,
+    required this.doc,
+    required this.store,
+    required this.onTap,
+    this.width = 270,
+  });
+
+  final Doc doc;
+  final Store store;
+  final VoidCallback onTap;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = categoryColor(doc.category);
+    final dark = HSLColor.fromColor(base).withLightness(0.22).toColor();
+    return SizedBox(
+      width: width,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [base, dark],
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (!doc.isPdf && doc.pages.isNotEmpty)
+                    Opacity(
+                      opacity: 0.32,
+                      child: Image.file(
+                        store.fileOf(doc.pages.first),
+                        fit: BoxFit.cover,
+                        cacheWidth: 540,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black.withAlpha(150)],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              doc.isPdf ? Icons.picture_as_pdf_outlined : categoryIcon(doc.category),
+                              color: Colors.white,
+                              size: 26,
+                            ),
+                            const Spacer(),
+                            ExpiryChip(doc: doc, onDark: true),
+                          ],
+                        ),
+                        const Spacer(),
+                        Text(
+                          doc.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          doc.category,
+                          style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Baris berkas untuk daftar.
+class DocTile extends StatelessWidget {
+  const DocTile({super.key, required this.doc, required this.store, required this.onTap});
+
+  final Doc doc;
+  final Store store;
+  final VoidCallback onTap;
+
+  Widget _leading() {
+    final color = categoryColor(doc.category);
+    Widget icon(IconData i) => Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: color.withAlpha(40),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(i, color: color),
+        );
+    if (doc.isPdf || doc.pages.isEmpty) return icon(Icons.picture_as_pdf_outlined);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Image.file(
+        store.fileOf(doc.pages.first),
+        width: 54,
+        height: 54,
+        fit: BoxFit.cover,
+        cacheWidth: 162,
+        errorBuilder: (_, __, ___) => icon(categoryIcon(doc.category)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = categoryColor(doc.category);
+    final sub = [
+      if (doc.isPdf) 'PDF' else '${doc.pages.length} hal',
+      if (doc.tags.isNotEmpty) doc.tags.join(', '),
+    ].join(' • ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                _leading(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        doc.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              '${doc.category} • $sub',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (doc.expiry != null) ...[
+                  const SizedBox(width: 8),
+                  ExpiryChip(doc: doc),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

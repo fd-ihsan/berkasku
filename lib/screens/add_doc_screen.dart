@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../security.dart';
 import '../storage.dart';
 import '../widgets/common.dart';
+import '../widgets/media_helpers.dart';
 import '../widgets/meta_fields.dart';
 
 class AddDocScreen extends StatefulWidget {
@@ -44,6 +45,18 @@ class _AddDocScreenState extends State<AddDocScreen> {
     });
   }
 
+  Future<void> _scan() async {
+    try {
+      final list = await widget.sec.external(() => scanDocuments());
+      if (list.isEmpty) return;
+      _addImages(list);
+    } catch (_) {
+      if (mounted) {
+        snack(context, 'Scan dibatalkan atau tidak tersedia. Coba "Foto biasa".');
+      }
+    }
+  }
+
   Future<void> _camera() async {
     final x = await widget.sec.external(() => _picker.pickImage(source: ImageSource.camera));
     if (x == null) return;
@@ -76,6 +89,12 @@ class _AddDocScreenState extends State<AddDocScreen> {
     });
   }
 
+  Future<void> _crop(int i) async {
+    final out = await widget.sec.external(() => cropImagePath(_paths[i]));
+    if (out == null || !mounted) return;
+    setState(() => _paths[i] = out);
+  }
+
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
@@ -96,29 +115,36 @@ class _AddDocScreenState extends State<AddDocScreen> {
     }
   }
 
-  Widget _sourceButton(IconData icon, String label, VoidCallback onTap) {
+  Widget _sourceButton(IconData icon, String label, VoidCallback onTap, {bool primary = false}) {
+    final child = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [Icon(icon), const SizedBox(height: 4), Text(label)],
+    );
+    const pad = EdgeInsets.symmetric(vertical: 14);
     return Expanded(
-      child: OutlinedButton(
-        onPressed: _saving ? null : onTap,
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [Icon(icon), const SizedBox(height: 4), Text(label)],
-        ),
-      ),
+      child: primary
+          ? FilledButton(
+              onPressed: _saving ? null : onTap,
+              style: FilledButton.styleFrom(padding: pad),
+              child: child,
+            )
+          : OutlinedButton(
+              onPressed: _saving ? null : onTap,
+              style: OutlinedButton.styleFrom(padding: pad),
+              child: child,
+            ),
     );
   }
 
   Widget _preview() {
+    final scheme = Theme.of(context).colorScheme;
     if (_paths.isEmpty) {
       return Container(
         height: 90,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: const Text('Pilih sumber berkas di atas'),
       );
@@ -126,8 +152,8 @@ class _AddDocScreenState extends State<AddDocScreen> {
     if (_type == 'pdf') {
       return ListTile(
         shape: RoundedRectangleBorder(
-          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(16),
         ),
         leading: const Icon(Icons.picture_as_pdf_outlined),
         title: Text(p.basename(_paths.first), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -141,7 +167,7 @@ class _AddDocScreenState extends State<AddDocScreen> {
       );
     }
     return SizedBox(
-      height: 110,
+      height: 130,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _paths.length,
@@ -149,27 +175,52 @@ class _AddDocScreenState extends State<AddDocScreen> {
         itemBuilder: (context, i) => Stack(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(14),
               child: Image.file(
                 File(_paths[i]),
-                width: 110,
-                height: 110,
+                key: ValueKey(_paths[i]),
+                width: 130,
+                height: 130,
                 fit: BoxFit.cover,
-                cacheWidth: 330,
+                cacheWidth: 390,
               ),
             ),
             Positioned(
-              top: 2,
-              right: 2,
+              top: 4,
+              right: 4,
               child: InkWell(
                 onTap: () => setState(() {
                   _paths.removeAt(i);
                   if (_paths.isEmpty) _type = null;
                 }),
                 child: const CircleAvatar(
-                  radius: 12,
+                  radius: 13,
                   backgroundColor: Colors.black54,
                   child: Icon(Icons.close, size: 16, color: Colors.white),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 4,
+              right: 4,
+              child: InkWell(
+                onTap: _saving ? null : () => _crop(i),
+                child: const CircleAvatar(
+                  radius: 15,
+                  backgroundColor: Colors.black54,
+                  child: Icon(Icons.crop_rotate, size: 18, color: Colors.white),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 6,
+              left: 8,
+              child: Text(
+                '${i + 1}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  shadows: [Shadow(blurRadius: 4, color: Colors.black87)],
                 ),
               ),
             ),
@@ -192,18 +243,25 @@ class _AddDocScreenState extends State<AddDocScreen> {
                 children: [
                   Row(
                     children: [
-                      _sourceButton(Icons.photo_camera_outlined, 'Kamera', _camera),
+                      _sourceButton(Icons.document_scanner_outlined, 'Scan', _scan, primary: true),
                       const SizedBox(width: 8),
                       _sourceButton(Icons.photo_library_outlined, 'Galeri', _gallery),
                       const SizedBox(width: 8),
                       _sourceButton(Icons.picture_as_pdf_outlined, 'PDF', _pdf),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _saving ? null : _camera,
+                      icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                      label: const Text('Foto biasa (tanpa scan)'),
+                    ),
+                  ),
                   Text(
                     _type == 'image'
-                        ? '${_paths.length} halaman. Tekan Kamera/Galeri lagi untuk menambah halaman.'
-                        : 'Foto otomatis diperkecil agar hemat penyimpanan.',
+                        ? '${_paths.length} halaman. Tekan ikon potong di foto untuk memotong atau memutar.'
+                        : 'Scan memotong tepi dokumen otomatis. Foto diperkecil agar hemat penyimpanan.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),

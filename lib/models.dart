@@ -13,20 +13,21 @@ class Profile {
 }
 
 class DocCategory {
-  const DocCategory(this.name, this.icon);
+  const DocCategory(this.name, this.icon, this.color);
   final String name;
   final IconData icon;
+  final Color color;
 }
 
 const List<DocCategory> kCategories = [
-  DocCategory('Identitas', Icons.badge_outlined),
-  DocCategory('Kendaraan', Icons.directions_car_outlined),
-  DocCategory('Pendidikan', Icons.school_outlined),
-  DocCategory('Properti', Icons.home_work_outlined),
-  DocCategory('Keuangan', Icons.account_balance_outlined),
-  DocCategory('Kesehatan', Icons.health_and_safety_outlined),
-  DocCategory('Pekerjaan', Icons.work_outline),
-  DocCategory('Lainnya', Icons.folder_outlined),
+  DocCategory('Identitas', Icons.badge_outlined, Color(0xFF2563EB)),
+  DocCategory('Kendaraan', Icons.directions_car_outlined, Color(0xFFEA580C)),
+  DocCategory('Pendidikan', Icons.school_outlined, Color(0xFF7C3AED)),
+  DocCategory('Properti', Icons.home_work_outlined, Color(0xFF059669)),
+  DocCategory('Keuangan', Icons.account_balance_outlined, Color(0xFFCA8A04)),
+  DocCategory('Kesehatan', Icons.health_and_safety_outlined, Color(0xFFDC2626)),
+  DocCategory('Pekerjaan', Icons.work_outline, Color(0xFF0891B2)),
+  DocCategory('Lainnya', Icons.folder_outlined, Color(0xFF64748B)),
 ];
 
 IconData categoryIcon(String name) {
@@ -34,6 +35,13 @@ IconData categoryIcon(String name) {
     if (c.name == name) return c.icon;
   }
   return Icons.folder_outlined;
+}
+
+Color categoryColor(String name) {
+  for (final c in kCategories) {
+    if (c.name == name) return c.color;
+  }
+  return const Color(0xFF64748B);
 }
 
 class Doc {
