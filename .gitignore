@@ -1,0 +1,22 @@
+# Folder platform dibuat otomatis oleh CI (flutter create)
+/android/
+/ios/
+/web/
+/linux/
+/macos/
+/windows/
+/build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+.packages
+pubspec.lock
+*.jks
+*.keystore
+key.properties
+build.log
+pub.log
+issue.md
+.idea/
+*.iml
