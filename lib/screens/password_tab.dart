@@ -23,30 +23,16 @@ class PasswordTab extends StatefulWidget {
   State<PasswordTab> createState() => _PasswordTabState();
 }
 
-class _PasswordTabState extends State<PasswordTab> with WidgetsBindingObserver {
+class _PasswordTabState extends State<PasswordTab> {
   bool _open = false;
   final _search = TextEditingController();
   String _query = '';
   String? _group;
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused && !widget.sec.externalActive && _open) {
-      setState(() => _open = false);
-    }
   }
 
   Future<void> _unlock() async {
@@ -131,7 +117,7 @@ class _PasswordTabState extends State<PasswordTab> with WidgetsBindingObserver {
         title: Text('Password · ${widget.store.currentProfile.name}'),
         actions: [
           IconButton(
-            tooltip: 'Kunci',
+            tooltip: 'Kunci sekarang',
             icon: const Icon(Icons.lock_outline),
             onPressed: () => setState(() => _open = false),
           ),

@@ -23,6 +23,17 @@ class Security extends ChangeNotifier {
   int _fails = 0;
   DateTime? _lockedUntil;
 
+  /// Lama aplikasi boleh ditinggalkan sebelum PIN diminta lagi (menit).
+  static const lockChoices = [1, 5, 10, 30];
+  int lockMinutes = 5;
+  Duration get lockAfter => Duration(minutes: lockMinutes);
+
+  Future<void> setLockMinutes(int m) async {
+    lockMinutes = m;
+    await _storage.write(key: 'lock_min', value: '$m');
+    notifyListeners();
+  }
+
   /// True saat aplikasi sengaja membuka layar lain (kamera, pemilih file),
   /// agar kunci otomatis tidak menyala saat kembali.
   bool externalActive = false;
@@ -42,6 +53,8 @@ class Security extends ChangeNotifier {
       _hash = await _storage.read(key: 'pin_hash');
       biometricOn = (await _storage.read(key: 'bio')) == '1';
       setupSeen = (await _storage.read(key: 'setup_seen')) == '1';
+      final lm = int.tryParse(await _storage.read(key: 'lock_min') ?? '') ?? 5;
+      lockMinutes = lockChoices.contains(lm) ? lm : 5;
       _fails = int.tryParse(await _storage.read(key: 'fails') ?? '0') ?? 0;
       final u = await _storage.read(key: 'until');
       _lockedUntil =
@@ -52,7 +65,9 @@ class Security extends ChangeNotifier {
       _hash = null;
       biometricOn = false;
       try {
-        await _storage.deleteAll();
+        for (final k in ['pin_salt', 'pin_hash', 'bio', 'setup_seen', 'fails', 'until', 'lock_min']) {
+          await _storage.delete(key: k);
+        }
       } catch (_) {}
     }
   }

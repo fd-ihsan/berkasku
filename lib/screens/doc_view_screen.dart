@@ -5,6 +5,7 @@ import 'package:pdfx/pdfx.dart';
 
 import '../models.dart';
 import '../security.dart';
+import '../share_helper.dart';
 import '../storage.dart';
 import '../widgets/common.dart';
 import '../widgets/media_helpers.dart';
@@ -42,6 +43,12 @@ class _DocViewScreenState extends State<DocViewScreen> {
     if (!ok) return;
     await store.deleteDoc(doc);
     if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _share(Doc doc) async {
+    final kind = await pickShareKind(context, doc);
+    if (kind == null || !mounted) return;
+    await shareDoc(context, store: store, sec: widget.sec, doc: doc, kind: kind, page: _page);
   }
 
   Future<void> _editPage(Doc doc) async {
@@ -111,6 +118,11 @@ class _DocViewScreenState extends State<DocViewScreen> {
                   icon: const Icon(Icons.crop_rotate),
                   onPressed: () => _editPage(doc),
                 ),
+              IconButton(
+                tooltip: 'Bagikan',
+                icon: const Icon(Icons.share_outlined),
+                onPressed: () => _share(doc),
+              ),
               IconButton(
                 tooltip: 'Detail',
                 icon: const Icon(Icons.info_outline),

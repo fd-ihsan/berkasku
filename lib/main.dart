@@ -60,8 +60,6 @@ class AppGate extends StatefulWidget {
 }
 
 class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
-  static const Duration _lockAfter = Duration(seconds: 30);
-
   late bool _unlocked = !widget.sec.hasPin;
   DateTime? _pausedAt;
 
@@ -87,7 +85,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
       if (t != null &&
           widget.sec.hasPin &&
           _unlocked &&
-          DateTime.now().difference(t) > _lockAfter) {
+          DateTime.now().difference(t) > widget.sec.lockAfter) {
         setState(() => _unlocked = false);
       }
     }

@@ -5,7 +5,7 @@ import '../storage.dart';
 import '../widgets/common.dart';
 import 'pin_screens.dart';
 
-const String kAppVersion = '0.3.0';
+const String kAppVersion = '0.4.0';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.store, required this.sec});
@@ -113,7 +113,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 leading: const Icon(Icons.check_circle_outline),
                 title: const Text('PIN aktif'),
-                subtitle: const Text('Aplikasi terkunci saat ditinggalkan lebih dari 30 detik.'),
+                subtitle: Text('Aplikasi terkunci jika ditinggalkan lebih dari ${sec.lockMinutes} menit.'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.timer_outlined),
+                title: const Text('Kunci otomatis setelah'),
+                trailing: DropdownButton<int>(
+                  value: sec.lockMinutes,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final m in Security.lockChoices)
+                      DropdownMenuItem(value: m, child: Text('$m menit')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) sec.setLockMinutes(v);
+                  },
+                ),
               ),
               ListTile(
                 leading: const Icon(Icons.edit_outlined),
