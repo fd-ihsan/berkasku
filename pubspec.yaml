@@ -18,7 +18,7 @@ dependencies:
   file_picker: ^8.1.2
   flutter_image_compress: ^2.3.0
   pdfx: ^2.9.0
-  google_mlkit_document_scanner: ^0.6.1
+  google_mlkit_document_scanner: ^0.5.0
   image_cropper: '>=8.0.2 <14.0.0'
 
 dev_dependencies:
