@@ -5,6 +5,8 @@ import '../security.dart';
 import '../storage.dart';
 import '../widgets/common.dart';
 import '../widgets/doc_card.dart';
+import '../widgets/motion.dart';
+import 'package:animations/animations.dart';
 import 'add_doc_screen.dart';
 import 'doc_view_screen.dart';
 import 'pin_screens.dart';
@@ -47,19 +49,6 @@ class _FilesTabState extends State<FilesTab> {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) => _ProfileSheet(store: widget.store),
-    );
-  }
-
-  Future<void> _add() async {
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AddDocScreen(
-          store: widget.store,
-          sec: widget.sec,
-          initialCategory: _category,
-        ),
-      ),
     );
   }
 
@@ -162,10 +151,44 @@ class _FilesTabState extends State<FilesTab> {
               Expanded(child: _listMode ? _listBody(store) : _dashboard(store, total)),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: _add,
-            icon: const Icon(Icons.add),
-            label: const Text('Tambah'),
+          floatingActionButton: OpenContainer<bool>(
+            transitionDuration: kMotionSlow,
+            transitionType: ContainerTransitionType.fadeThrough,
+            tappable: false,
+            closedElevation: 6,
+            closedColor: Theme.of(context).colorScheme.primaryContainer,
+            closedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            openBuilder: (_, __) => AddDocScreen(
+              store: widget.store,
+              sec: widget.sec,
+              initialCategory: _category,
+            ),
+            closedBuilder: (_, open) => Pressable(
+              child: SizedBox(
+                height: 56,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: open,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add, color: Theme.of(context).colorScheme.onPrimaryContainer),
+                        const SizedBox(width: 10),
+                        Text(
+                          'Tambah',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
         );
@@ -221,8 +244,11 @@ class _FilesTabState extends State<FilesTab> {
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 96, top: 4),
                   itemCount: docs.length,
-                  itemBuilder: (context, i) =>
-                      DocTile(doc: docs[i], store: store, onTap: () => _open(docs[i])),
+                  itemBuilder: (context, i) => StaggerIn(
+                    key: ValueKey(docs[i].id),
+                    index: i,
+                    child: DocTile(doc: docs[i], store: store, onTap: () => _open(docs[i])),
+                  ),
                 ),
         ),
       ],
@@ -243,8 +269,8 @@ class _FilesTabState extends State<FilesTab> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 96),
       children: [
-        if (!widget.sec.hasPin) _pinBanner(scheme),
-        if (total == 0) _firstTimeCard(scheme),
+        if (!widget.sec.hasPin) StaggerIn(index: 0, child: _pinBanner(scheme)),
+        if (total == 0) StaggerIn(index: 1, child: _firstTimeCard(scheme)),
         if (cards.isNotEmpty) ...[
           _section('Kartu penting'),
           SizedBox(
@@ -254,14 +280,22 @@ class _FilesTabState extends State<FilesTab> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: cards.length,
               separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, i) =>
-                  DocCard(doc: cards[i], store: store, onTap: () => _open(cards[i])),
+              itemBuilder: (context, i) => StaggerIn(
+                key: ValueKey(cards[i].id),
+                index: i,
+                child: DocCard(doc: cards[i], store: store, onTap: () => _open(cards[i])),
+              ),
             ),
           ),
         ],
         if (soon.isNotEmpty) ...[
           _section('Segera berakhir'),
-          for (final d in soon.take(5)) DocTile(doc: d, store: store, onTap: () => _open(d)),
+          for (final e in soon.take(5).toList().asMap().entries)
+            StaggerIn(
+              key: ValueKey('s${e.value.id}'),
+              index: e.key,
+              child: DocTile(doc: e.value, store: store, onTap: () => _open(e.value)),
+            ),
         ],
         _section('Kategori'),
         Padding(
@@ -274,18 +308,27 @@ class _FilesTabState extends State<FilesTab> {
             crossAxisSpacing: 10,
             childAspectRatio: 2.2,
             children: [
-              for (final c in kCategories)
-                _CategoryTile(
-                  category: c,
-                  count: all.where((d) => d.category == c.name).length,
-                  onTap: () => setState(() => _category = c.name),
+              for (var i = 0; i < kCategories.length; i++)
+                StaggerIn(
+                  key: ValueKey(kCategories[i].name),
+                  index: i,
+                  child: _CategoryTile(
+                    category: kCategories[i],
+                    count: all.where((d) => d.category == kCategories[i].name).length,
+                    onTap: () => setState(() => _category = kCategories[i].name),
+                  ),
                 ),
             ],
           ),
         ),
         if (recent.isNotEmpty) ...[
           _section('Terbaru'),
-          for (final d in recent) DocTile(doc: d, store: store, onTap: () => _open(d)),
+          for (final e in recent.asMap().entries)
+            StaggerIn(
+              key: ValueKey('r${e.value.id}'),
+              index: e.key,
+              child: DocTile(doc: e.value, store: store, onTap: () => _open(e.value)),
+            ),
         ],
       ],
     );
@@ -378,7 +421,8 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = category.color;
-    return Material(
+    return Pressable(
+      child: Material(
       color: c.withAlpha(34),
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
@@ -419,6 +463,7 @@ class _CategoryTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

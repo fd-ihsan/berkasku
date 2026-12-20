@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../storage.dart';
 import 'common.dart';
+import 'motion.dart';
 
 /// Label masa berlaku: merah jika lewat, oranye jika <= 60 hari.
 class ExpiryChip extends StatelessWidget {
@@ -63,7 +64,8 @@ class DocCard extends StatelessWidget {
     final dark = HSLColor.fromColor(base).withLightness(0.22).toColor();
     return SizedBox(
       width: width,
-      child: Material(
+      child: Pressable(
+        child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
@@ -142,6 +144,7 @@ class DocCard extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -189,7 +192,8 @@ class DocTile extends StatelessWidget {
     ].join(' • ');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Material(
+      child: Pressable(
+        child: Material(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
@@ -241,6 +245,7 @@ class DocTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

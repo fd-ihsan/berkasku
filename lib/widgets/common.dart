@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 String fmtDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
@@ -69,4 +72,33 @@ Future<bool> confirmDialog(
     ),
   );
   return r ?? false;
+}
+
+Timer? _clipboardTimer;
+
+/// Salin teks. Untuk data rahasia, papan klip dikosongkan otomatis setelah 30 detik.
+Future<void> copySecret(
+  BuildContext context,
+  String text, {
+  String label = 'Teks',
+  bool secret = true,
+}) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (secret) {
+    _clipboardTimer?.cancel();
+    _clipboardTimer = Timer(const Duration(seconds: 30), () async {
+      try {
+        final cur = await Clipboard.getData('text/plain');
+        if (cur?.text == text) {
+          await Clipboard.setData(const ClipboardData(text: ''));
+        }
+      } catch (_) {}
+    });
+  }
+  if (context.mounted) {
+    snack(
+      context,
+      secret ? '$label disalin. Terhapus otomatis dalam 30 detik.' : '$label disalin.',
+    );
+  }
 }

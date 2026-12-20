@@ -99,7 +99,9 @@ class _PinPadState extends State<PinPad> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 0; i < PinPad.length; i++)
-                  Container(
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
                     margin: const EdgeInsets.symmetric(horizontal: 7),
                     width: 14,
                     height: 14,

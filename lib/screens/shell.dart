@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../security.dart';
 import '../storage.dart';
+import '../vault.dart';
 import 'files_tab.dart';
 import 'password_tab.dart';
 import 'settings_screen.dart';
 
 /// Kerangka utama: menu bawah Berkas | Password | Pengaturan.
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, required this.store, required this.sec});
+  const MainShell({super.key, required this.store, required this.sec, required this.vault});
 
   final Store store;
   final Security sec;
+  final Vault vault;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -27,7 +29,7 @@ class _MainShellState extends State<MainShell> {
         index: _index,
         children: [
           FilesTab(store: widget.store, sec: widget.sec),
-          const PasswordTab(),
+          PasswordTab(store: widget.store, sec: widget.sec, vault: widget.vault),
           SettingsScreen(store: widget.store, sec: widget.sec),
         ],
       ),
