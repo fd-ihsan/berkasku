@@ -122,6 +122,14 @@ if os.path.isdir(ICON_SRC):
                 '    <color name="ic_launcher_background">#2F6FED</color>\n'
                 '</resources>\n'
             )
+    # Cegah penyusutan resource (R8) membuang ikon notifikasi yang dipanggil lewat nama.
+    os.makedirs(os.path.join(RES, "raw"), exist_ok=True)
+    with open(os.path.join(RES, "raw", "keep.xml"), "w", encoding="utf-8") as f:
+        f.write(
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<resources xmlns:tools="http://schemas.android.com/tools"\n'
+            '    tools:keep="@drawable/ic_stat_notify,@drawable/ic_launcher_foreground,@mipmap/ic_launcher" />\n'
+        )
     print("Ikon aplikasi dipasang.")
 
 

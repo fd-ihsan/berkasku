@@ -25,25 +25,35 @@ class Reminders {
   String? initError;
   Timer? _debounce;
 
-  static const NotificationDetails _details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      _channel,
-      'Masa berlaku berkas',
-      channelDescription: 'Pengingat sebelum SIM, STNK, dan berkas lain berakhir',
-      importance: Importance.high,
-      priority: Priority.high,
-      icon: 'ic_stat_notify',
-      visibility: NotificationVisibility.private,
-    ),
-  );
+  String _icon = 'ic_stat_notify';
+
+  NotificationDetails get _details => NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channel,
+          'Masa berlaku berkas',
+          channelDescription: 'Pengingat sebelum SIM, STNK, dan berkas lain berakhir',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: _icon,
+          visibility: NotificationVisibility.private,
+        ),
+      );
 
   Future<void> init() async {
     try {
       tzdata.initializeTimeZones();
       tz.setLocalLocation(tz.UTC);
-      await _plugin.initialize(
-        const InitializationSettings(android: AndroidInitializationSettings('ic_stat_notify')),
-      );
+      try {
+        await _plugin.initialize(
+          InitializationSettings(android: AndroidInitializationSettings(_icon)),
+        );
+      } catch (_) {
+        // Ikon khusus tidak ada: pakai ikon aplikasi.
+        _icon = '@mipmap/ic_launcher';
+        await _plugin.initialize(
+          InitializationSettings(android: AndroidInitializationSettings(_icon)),
+        );
+      }
       _ready = true;
     } catch (e) {
       _ready = false;
