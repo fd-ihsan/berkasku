@@ -184,12 +184,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               leading: const Icon(Icons.notification_add_outlined),
               title: const Text('Tes notifikasi'),
               onTap: () async {
-                final ok = await widget.reminders.requestPermission();
-                if (!ok) {
-                  if (mounted) snack(context, 'Izin notifikasi belum diberikan.');
-                  return;
-                }
-                await widget.reminders.showTest();
+                final err = await widget.reminders.showTest();
+                if (err != null && mounted) snack(context, err);
               },
             ),
             const Divider(),

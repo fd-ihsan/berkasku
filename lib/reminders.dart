@@ -20,6 +20,9 @@ class Reminders {
   static const String _channel = 'expiry';
 
   bool _ready = false;
+
+  /// Alasan gagal siap (untuk ditampilkan saat tes).
+  String? initError;
   Timer? _debounce;
 
   static const NotificationDetails _details = NotificationDetails(
@@ -42,8 +45,9 @@ class Reminders {
         const InitializationSettings(android: AndroidInitializationSettings('ic_stat_notify')),
       );
       _ready = true;
-    } catch (_) {
+    } catch (e) {
       _ready = false;
+      initError = e.toString();
     }
     store.addListener(scheduleSoon);
     sec.addListener(scheduleSoon);
@@ -57,7 +61,10 @@ class Reminders {
   Future<bool> requestPermission() async {
     if (!_ready) return false;
     try {
-      return (await _android?.requestNotificationsPermission()) ?? false;
+      final a = _android;
+      if (a == null) return false;
+      if (await a.areNotificationsEnabled() ?? false) return true;
+      return (await a.requestNotificationsPermission()) ?? false;
     } catch (_) {
       return false;
     }
@@ -107,13 +114,25 @@ class Reminders {
     } catch (_) {}
   }
 
-  Future<void> showTest() async {
-    if (!_ready) return;
-    await _plugin.show(
-      1,
-      'Tes pengingat',
-      'Pengingat masa berlaku berfungsi.',
-      _details,
-    );
+  /// Mengembalikan null jika berhasil, atau pesan alasan gagal.
+  Future<String?> showTest() async {
+    if (!_ready) return 'Pengingat gagal disiapkan: ${initError ?? 'tidak diketahui'}';
+    try {
+      final a = _android;
+      final on = await a?.areNotificationsEnabled();
+      if (on == false) {
+        final granted = await a?.requestNotificationsPermission();
+        if (granted != true) return 'Notifikasi untuk Berkasku masih dimatikan di pengaturan HP.';
+      }
+      await _plugin.show(
+        1,
+        'Tes pengingat',
+        'Pengingat masa berlaku berfungsi.',
+        _details,
+      );
+      return null;
+    } catch (e) {
+      return 'Gagal menampilkan: $e';
+    }
   }
 }
