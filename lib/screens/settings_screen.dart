@@ -163,6 +163,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: _removePin,
               ),
             ],
+            SwitchListTile(
+              secondary: const Icon(Icons.screenshot_outlined),
+              title: const Text('Izinkan tangkapan layar'),
+              subtitle: const Text('Mati = screenshot dan rekam layar diblokir. Nyalakan hanya saat perlu.'),
+              value: sec.allowScreenshots,
+              onChanged: (v) async {
+                if (v) {
+                  final ok = await confirmDialog(
+                    context,
+                    title: 'Izinkan tangkapan layar?',
+                    message: 'Berkas dan password di layar bisa terekam, dan isi aplikasi bisa terlihat '
+                        'di daftar aplikasi terbaru. Matikan lagi setelah selesai.',
+                    yes: 'Izinkan',
+                  );
+                  if (!ok) return;
+                }
+                await sec.setAllowScreenshots(v);
+              },
+            ),
             const Divider(),
             const _Header('Pengingat'),
             SwitchListTile(

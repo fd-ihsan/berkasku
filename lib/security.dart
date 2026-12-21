@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -22,6 +23,23 @@ class Security extends ChangeNotifier {
   bool setupSeen = false;
   int _fails = 0;
   DateTime? _lockedUntil;
+
+  /// Izinkan screenshot dan rekam layar (default mati, layar diblokir).
+  static const MethodChannel _screenChannel = MethodChannel('id.ihsan.berkasku/secure');
+  bool allowScreenshots = false;
+
+  Future<void> _applyScreenFlag() async {
+    try {
+      await _screenChannel.invokeMethod<void>('setSecure', {'on': !allowScreenshots});
+    } catch (_) {}
+  }
+
+  Future<void> setAllowScreenshots(bool v) async {
+    allowScreenshots = v;
+    await _storage.write(key: 'allow_ss', value: v ? '1' : '0');
+    await _applyScreenFlag();
+    notifyListeners();
+  }
 
   /// Pengingat masa berlaku berkas (notifikasi).
   bool remindersOn = true;
@@ -68,6 +86,8 @@ class Security extends ChangeNotifier {
       _hash = await _storage.read(key: 'pin_hash');
       biometricOn = (await _storage.read(key: 'bio')) == '1';
       setupSeen = (await _storage.read(key: 'setup_seen')) == '1';
+      allowScreenshots = (await _storage.read(key: 'allow_ss')) == '1';
+      if (allowScreenshots) await _applyScreenFlag();
       remindersOn = (await _storage.read(key: 'remind')) != '0';
       notifAsked = (await _storage.read(key: 'notif_asked')) == '1';
       final lm = int.tryParse(await _storage.read(key: 'lock_min') ?? '') ?? 5;
@@ -82,7 +102,7 @@ class Security extends ChangeNotifier {
       _hash = null;
       biometricOn = false;
       try {
-        for (final k in ['pin_salt', 'pin_hash', 'bio', 'setup_seen', 'fails', 'until', 'lock_min', 'remind', 'notif_asked']) {
+        for (final k in ['pin_salt', 'pin_hash', 'bio', 'setup_seen', 'fails', 'until', 'lock_min', 'remind', 'notif_asked', 'allow_ss']) {
           await _storage.delete(key: k);
         }
       } catch (_) {}
