@@ -83,3 +83,38 @@ class MainActivity : FlutterFragmentActivity() {{
     )
 
 print("Patch Android selesai. package =", package)
+
+# --- Ikon aplikasi ---
+import shutil
+
+RES = "android/app/src/main/res"
+ICON_SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon")
+if os.path.isdir(ICON_SRC):
+    for dens in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+        src = os.path.join(ICON_SRC, f"mipmap-{dens}", "ic_launcher.png")
+        dst_dir = os.path.join(RES, f"mipmap-{dens}")
+        if os.path.exists(src):
+            os.makedirs(dst_dir, exist_ok=True)
+            shutil.copy(src, os.path.join(dst_dir, "ic_launcher.png"))
+    fg = os.path.join(ICON_SRC, "drawable-nodpi", "ic_launcher_foreground.png")
+    if os.path.exists(fg):
+        os.makedirs(os.path.join(RES, "drawable-nodpi"), exist_ok=True)
+        shutil.copy(fg, os.path.join(RES, "drawable-nodpi", "ic_launcher_foreground.png"))
+        os.makedirs(os.path.join(RES, "mipmap-anydpi-v26"), exist_ok=True)
+        with open(os.path.join(RES, "mipmap-anydpi-v26", "ic_launcher.xml"), "w", encoding="utf-8") as f:
+            f.write(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                '    <background android:drawable="@color/ic_launcher_background"/>\n'
+                '    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n'
+                '</adaptive-icon>\n'
+            )
+        os.makedirs(os.path.join(RES, "values"), exist_ok=True)
+        with open(os.path.join(RES, "values", "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+            f.write(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<resources>\n'
+                '    <color name="ic_launcher_background">#2F6FED</color>\n'
+                '</resources>\n'
+            )
+    print("Ikon aplikasi dipasang.")

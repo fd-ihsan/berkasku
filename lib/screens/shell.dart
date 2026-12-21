@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../drive_sync.dart';
 import '../security.dart';
 import '../storage.dart';
+import '../updater.dart';
 import '../vault.dart';
 import 'files_tab.dart';
 import 'password_tab.dart';
@@ -16,12 +17,14 @@ class MainShell extends StatefulWidget {
     required this.sec,
     required this.vault,
     required this.drive,
+    required this.updater,
   });
 
   final Store store;
   final Security sec;
   final Vault vault;
   final DriveSync drive;
+  final Updater updater;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -36,13 +39,14 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          FilesTab(store: widget.store, sec: widget.sec),
+          FilesTab(store: widget.store, sec: widget.sec, updater: widget.updater),
           PasswordTab(store: widget.store, sec: widget.sec, vault: widget.vault),
           SettingsScreen(
             store: widget.store,
             sec: widget.sec,
             vault: widget.vault,
             drive: widget.drive,
+            updater: widget.updater,
           ),
         ],
       ),

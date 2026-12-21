@@ -6,6 +6,7 @@ import 'screens/pin_screens.dart';
 import 'screens/shell.dart';
 import 'security.dart';
 import 'storage.dart';
+import 'updater.dart';
 import 'vault.dart';
 
 Future<void> main() async {
@@ -20,7 +21,8 @@ Future<void> main() async {
   });
   final drive = DriveSync(store, sec);
   await drive.load();
-  runApp(BerkaskuApp(store: store, sec: sec, vault: vault, drive: drive));
+  final updater = Updater()..checkSoon();
+  runApp(BerkaskuApp(store: store, sec: sec, vault: vault, drive: drive, updater: updater));
 }
 
 class BerkaskuApp extends StatelessWidget {
@@ -30,12 +32,14 @@ class BerkaskuApp extends StatelessWidget {
     required this.sec,
     required this.vault,
     required this.drive,
+    required this.updater,
   });
 
   final Store store;
   final Security sec;
   final Vault vault;
   final DriveSync drive;
+  final Updater updater;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +56,7 @@ class BerkaskuApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
       ),
       themeMode: ThemeMode.system,
-      home: AppGate(store: store, sec: sec, vault: vault, drive: drive),
+      home: AppGate(store: store, sec: sec, vault: vault, drive: drive, updater: updater),
     );
   }
 }
@@ -65,12 +69,14 @@ class AppGate extends StatefulWidget {
     required this.sec,
     required this.vault,
     required this.drive,
+    required this.updater,
   });
 
   final Store store;
   final Security sec;
   final Vault vault;
   final DriveSync drive;
+  final Updater updater;
 
   @override
   State<AppGate> createState() => _AppGateState();
@@ -124,7 +130,13 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
         if (!sec.hasPin && !sec.setupSeen) {
           return WelcomeScreen(sec: sec);
         }
-        return MainShell(store: widget.store, sec: sec, vault: widget.vault, drive: widget.drive);
+        return MainShell(
+          store: widget.store,
+          sec: sec,
+          vault: widget.vault,
+          drive: widget.drive,
+          updater: widget.updater,
+        );
       },
     );
   }

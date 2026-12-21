@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 import '../drive_sync.dart';
 import '../security.dart';
 import '../storage.dart';
+import '../updater.dart';
 import '../vault.dart';
 import '../widgets/common.dart';
 import 'drive_screen.dart';
 import 'pin_screens.dart';
-
-const String kAppVersion = '0.5.0';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -17,12 +16,14 @@ class SettingsScreen extends StatefulWidget {
     required this.sec,
     required this.vault,
     required this.drive,
+    required this.updater,
   });
 
   final Store store;
   final Security sec;
   final Vault vault;
   final DriveSync drive;
+  final Updater updater;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -201,6 +202,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
               leading: Icon(Icons.info_outline),
               title: Text('Berkasku'),
               subtitle: Text('Versi $kAppVersion'),
+            ),
+            ListenableBuilder(
+              listenable: widget.updater,
+              builder: (context, _) {
+                final u = widget.updater;
+                return ListTile(
+                  leading: Icon(
+                    u.hasUpdate ? Icons.system_update : Icons.check_circle_outline,
+                    color: u.hasUpdate ? Theme.of(context).colorScheme.primary : null,
+                  ),
+                  title: Text(u.hasUpdate ? 'Versi ${u.latest} tersedia' : 'Pembaruan'),
+                  subtitle: Text(
+                    u.checking
+                        ? 'Mengecek...'
+                        : u.hasUpdate
+                            ? 'Ketuk untuk membuka halaman unduhan.'
+                            : (u.error ?? (u.checkedOnce ? 'Sudah versi terbaru.' : 'Ketuk untuk mengecek.')),
+                  ),
+                  trailing: u.checking
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : IconButton(icon: const Icon(Icons.refresh), onPressed: u.check),
+                  onTap: u.hasUpdate ? u.openDownload : u.check,
+                );
+              },
             ),
           ],
         ),

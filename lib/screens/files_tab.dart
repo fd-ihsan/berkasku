@@ -9,16 +9,18 @@ import '../widgets/motion.dart';
 import 'package:animations/animations.dart';
 import 'add_doc_screen.dart';
 import 'doc_view_screen.dart';
+import '../updater.dart';
 import 'pin_screens.dart';
 
 /// Kategori yang ditampilkan sebagai "kartu penting" di beranda.
 const Set<String> _kWalletCategories = {'Identitas', 'Kendaraan'};
 
 class FilesTab extends StatefulWidget {
-  const FilesTab({super.key, required this.store, required this.sec});
+  const FilesTab({super.key, required this.store, required this.sec, required this.updater});
 
   final Store store;
   final Security sec;
+  final Updater updater;
 
   @override
   State<FilesTab> createState() => _FilesTabState();
@@ -65,7 +67,7 @@ class _FilesTabState extends State<FilesTab> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.store, widget.sec]),
+      listenable: Listenable.merge([widget.store, widget.sec, widget.updater]),
       builder: (context, _) {
         final store = widget.store;
         final name = store.currentProfile.name;
@@ -269,6 +271,7 @@ class _FilesTabState extends State<FilesTab> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 96),
       children: [
+        if (widget.updater.hasUpdate) StaggerIn(index: 0, child: _updateBanner(scheme)),
         if (!widget.sec.hasPin) StaggerIn(index: 0, child: _pinBanner(scheme)),
         if (total == 0) StaggerIn(index: 1, child: _firstTimeCard(scheme)),
         if (cards.isNotEmpty) ...[
@@ -376,6 +379,26 @@ class _FilesTabState extends State<FilesTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _updateBanner(ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Card(
+        elevation: 0,
+        color: scheme.tertiaryContainer,
+        child: ListTile(
+          leading: Icon(Icons.system_update, color: scheme.onTertiaryContainer),
+          title: Text(
+            'Versi ${widget.updater.latest} tersedia',
+            style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onTertiaryContainer),
+          ),
+          subtitle: Text('Ketuk untuk membuka halaman unduhan.',
+              style: TextStyle(color: scheme.onTertiaryContainer)),
+          onTap: widget.updater.openDownload,
+        ),
       ),
     );
   }
