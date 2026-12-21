@@ -118,7 +118,7 @@ if os.path.isdir(ICON_SRC):
         if os.path.exists(src):
             os.makedirs(dst_dir, exist_ok=True)
             shutil.copy(src, os.path.join(dst_dir, "ic_launcher.png"))
-    for extra in ("ic_stat_notify.png",):
+    for extra in ("ic_stat_notify.png", "ic_launcher_bg.png"):
         src = os.path.join(ICON_SRC, "drawable-nodpi", extra)
         if os.path.exists(src):
             os.makedirs(os.path.join(RES, "drawable-nodpi"), exist_ok=True)
@@ -132,7 +132,7 @@ if os.path.isdir(ICON_SRC):
             f.write(
                 '<?xml version="1.0" encoding="utf-8"?>\n'
                 '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                '    <background android:drawable="@color/ic_launcher_background"/>\n'
+                '    <background android:drawable="@drawable/ic_launcher_bg"/>\n'
                 '    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n'
                 '</adaptive-icon>\n'
             )
@@ -150,7 +150,7 @@ if os.path.isdir(ICON_SRC):
         f.write(
             '<?xml version="1.0" encoding="utf-8"?>\n'
             '<resources xmlns:tools="http://schemas.android.com/tools"\n'
-            '    tools:keep="@drawable/ic_stat_notify,@drawable/ic_launcher_foreground,@mipmap/ic_launcher" />\n'
+            '    tools:keep="@drawable/ic_stat_notify,@drawable/ic_launcher_foreground,@drawable/ic_launcher_bg,@mipmap/ic_launcher" />\n'
         )
     print("Ikon aplikasi dipasang.")
 
