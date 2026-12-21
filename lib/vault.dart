@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
@@ -259,6 +260,60 @@ class Vault extends ChangeNotifier {
     return list.length;
   }
 
+  // ---------- Cadangan terenkripsi (untuk Google Drive) ----------
+
+  Future<SecretKey> _derive(String pass, List<int> salt) {
+    final kdf = Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: 120000, bits: 256);
+    return kdf.deriveKeyFromPassword(password: pass, nonce: salt);
+  }
+
+  /// Hasil: 'BKV1' + garam(16) + nonce(12) + data + mac(16). Kuncinya dari kata sandi cadangan.
+  Future<Uint8List> exportEncrypted(String pass) async {
+    final rnd = Random.secure();
+    final salt = List<int>.generate(16, (_) => rnd.nextInt(256));
+    final key = await _derive(pass, salt);
+    final clear = utf8.encode(jsonEncode({
+      'v': 1,
+      'entries': entries.map((e) => e.toJson()).toList(),
+    }));
+    final box = await _algo.encrypt(clear, secretKey: key);
+    return Uint8List.fromList([...utf8.encode('BKV1'), ...salt, ...box.concatenation()]);
+  }
+
+  /// Menambahkan password dari cadangan yang belum ada (berdasarkan id)
+  /// dan profilnya ada di HP ini. Melempar jika kata sandi salah.
+  Future<ImportCounts> importEncrypted(Uint8List data, String pass, Set<String> validProfiles) async {
+    if (!ready) throw StateError('Brankas password belum siap');
+    if (data.length < 4 + 16 + 12 + 16 || utf8.decode(data.sublist(0, 4), allowMalformed: true) != 'BKV1') {
+      throw const FormatException('Bukan file cadangan Berkasku');
+    }
+    final salt = data.sublist(4, 20);
+    final key = await _derive(pass, salt);
+    final List<int> clear;
+    try {
+      final box = SecretBox.fromConcatenation(data.sublist(20), nonceLength: 12, macLength: 16);
+      clear = await _algo.decrypt(box, secretKey: key);
+    } catch (_) {
+      throw const FormatException('Kata sandi cadangan salah');
+    }
+    final j = jsonDecode(utf8.decode(clear)) as Map<String, dynamic>;
+    final remote = ((j['entries'] as List?) ?? const [])
+        .map((e) => PasswordEntry.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final fresh = <PasswordEntry>[];
+    var noProfile = 0;
+    for (final e in remote) {
+      if (byId(e.id) != null) continue;
+      if (!validProfiles.contains(e.profileId)) {
+        noProfile++;
+        continue;
+      }
+      fresh.add(e);
+    }
+    await addMany(fresh);
+    return ImportCounts(fresh.length, noProfile);
+  }
+
   /// Hapus data password milik profil yang sudah dihapus.
   Future<void> pruneProfiles(Set<String> validIds) async {
     if (!ready) return;
@@ -338,4 +393,10 @@ ImportResult parsePasswordImport(String text, String profileId) {
     ));
   }
   return ImportResult(out, skipped);
+}
+
+class ImportCounts {
+  ImportCounts(this.added, this.skippedNoProfile);
+  final int added;
+  final int skippedNoProfile;
 }

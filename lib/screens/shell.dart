@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../drive_sync.dart';
 import '../security.dart';
 import '../storage.dart';
 import '../vault.dart';
@@ -9,11 +10,18 @@ import 'settings_screen.dart';
 
 /// Kerangka utama: menu bawah Berkas | Password | Pengaturan.
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, required this.store, required this.sec, required this.vault});
+  const MainShell({
+    super.key,
+    required this.store,
+    required this.sec,
+    required this.vault,
+    required this.drive,
+  });
 
   final Store store;
   final Security sec;
   final Vault vault;
+  final DriveSync drive;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -30,7 +38,12 @@ class _MainShellState extends State<MainShell> {
         children: [
           FilesTab(store: widget.store, sec: widget.sec),
           PasswordTab(store: widget.store, sec: widget.sec, vault: widget.vault),
-          SettingsScreen(store: widget.store, sec: widget.sec),
+          SettingsScreen(
+            store: widget.store,
+            sec: widget.sec,
+            vault: widget.vault,
+            drive: widget.drive,
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(

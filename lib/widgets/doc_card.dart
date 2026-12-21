@@ -189,6 +189,7 @@ class DocTile extends StatelessWidget {
     final sub = [
       if (doc.isPdf) 'PDF' else '${doc.pages.length} hal',
       if (doc.tags.isNotEmpty) doc.tags.join(', '),
+      doc.needsSync ? '📱' : '✅',
     ].join(' • ');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

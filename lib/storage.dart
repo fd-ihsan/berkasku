@@ -26,6 +26,9 @@ class Store extends ChangeNotifier {
   List<Doc> docs = [];
   String currentProfileId = '';
 
+  /// ID file Drive dari berkas yang sudah dihapus di HP, menunggu dibuang dari Drive.
+  List<String> pendingDriveTrash = [];
+
   File get _dbFile => File(p.join(root.path, 'db.json'));
 
   Profile get currentProfile =>
@@ -46,6 +49,8 @@ class Store extends ChangeNotifier {
             .map((e) => Doc.fromJson(e as Map<String, dynamic>))
             .toList();
         currentProfileId = (j['current'] as String?) ?? '';
+        pendingDriveTrash =
+            ((j['trash'] as List?) ?? const []).map((e) => e.toString()).toList();
       } catch (_) {
         // db rusak: mulai dari kosong, file tetap ada di folder.
       }
@@ -65,6 +70,7 @@ class Store extends ChangeNotifier {
       'profiles': profiles.map((e) => e.toJson()).toList(),
       'docs': docs.map((e) => e.toJson()).toList(),
       'current': currentProfileId,
+      'trash': pendingDriveTrash,
     }));
     await tmp.rename(_dbFile.path);
   }
@@ -99,6 +105,9 @@ class Store extends ChangeNotifier {
   /// Mengembalikan false jika ini profil terakhir (tidak boleh dihapus).
   Future<bool> deleteProfile(String id) async {
     if (profiles.length <= 1) return false;
+    for (final d in docs.where((d) => d.profileId == id)) {
+      pendingDriveTrash.addAll(d.driveIds.values);
+    }
     profiles.removeWhere((e) => e.id == id);
     docs.removeWhere((d) => d.profileId == id);
     final dir = Directory(p.join(root.path, id));
@@ -232,7 +241,41 @@ class Store extends ChangeNotifier {
   Future<void> deleteDoc(Doc doc) async {
     final dir = Directory(p.join(root.path, doc.profileId, doc.id));
     if (await dir.exists()) await dir.delete(recursive: true);
+    pendingDriveTrash.addAll(doc.driveIds.values);
     docs.removeWhere((d) => d.id == doc.id);
+    await _save();
+    notifyListeners();
+  }
+
+  // ---------- Sinkron Drive ----------
+
+  Future<void> markSynced(Doc doc, Map<String, String> ids, String parent, DateTime at) async {
+    if (!docs.any((d) => d.id == doc.id)) return;
+    doc.driveIds = ids;
+    doc.driveParent = parent;
+    doc.syncedAt = at;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> clearTrash(List<String> done) async {
+    pendingDriveTrash.removeWhere(done.contains);
+    await _save();
+    notifyListeners();
+  }
+
+  /// Gabungkan profil dari cadangan (yang belum ada saja).
+  Future<void> mergeProfiles(List<Profile> remote) async {
+    for (final r in remote) {
+      if (!profiles.any((e) => e.id == r.id)) profiles.add(r);
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> addRestoredDoc(Doc doc) async {
+    if (docs.any((d) => d.id == doc.id)) return;
+    docs.add(doc);
     await _save();
     notifyListeners();
   }

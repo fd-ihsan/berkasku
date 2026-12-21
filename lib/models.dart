@@ -75,7 +75,22 @@ class Doc {
   final DateTime createdAt;
   DateTime updatedAt;
 
+  /// Cadangan Google Drive: path halaman -> ID file di Drive.
+  Map<String, String> driveIds = {};
+
+  /// ID folder Drive tempat berkas ini disimpan.
+  String? driveParent;
+
+  /// Kapan terakhir berhasil diunggah.
+  DateTime? syncedAt;
+
   bool get isPdf => type == 'pdf';
+
+  /// True jika belum diunggah atau ada perubahan setelah unggahan terakhir.
+  bool get needsSync {
+    final s = syncedAt;
+    return s == null || updatedAt.isAfter(s) || pages.any((e) => !driveIds.containsKey(e));
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -89,6 +104,9 @@ class Doc {
         'expiry': expiry?.toIso8601String(),
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
+        'driveIds': driveIds,
+        'driveParent': driveParent,
+        'syncedAt': syncedAt?.toIso8601String(),
       };
 
   factory Doc.fromJson(Map<String, dynamic> j) => Doc(
@@ -103,5 +121,9 @@ class Doc {
         expiry: j['expiry'] == null ? null : DateTime.tryParse(j['expiry'] as String),
         createdAt: DateTime.tryParse((j['createdAt'] as String?) ?? '') ?? DateTime.now(),
         updatedAt: DateTime.tryParse((j['updatedAt'] as String?) ?? '') ?? DateTime.now(),
-      );
+      )
+        ..driveIds = ((j['driveIds'] as Map?) ?? const {})
+            .map((k, v) => MapEntry(k.toString(), v.toString()))
+        ..driveParent = j['driveParent'] as String?
+        ..syncedAt = j['syncedAt'] == null ? null : DateTime.tryParse(j['syncedAt'] as String);
 }

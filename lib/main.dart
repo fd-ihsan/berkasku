@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'drive_sync.dart';
 import 'screens/lock_screen.dart';
 import 'screens/pin_screens.dart';
 import 'screens/shell.dart';
@@ -17,15 +18,24 @@ Future<void> main() async {
   store.addListener(() {
     vault.pruneProfiles(store.profiles.map((e) => e.id).toSet());
   });
-  runApp(BerkaskuApp(store: store, sec: sec, vault: vault));
+  final drive = DriveSync(store, sec);
+  await drive.load();
+  runApp(BerkaskuApp(store: store, sec: sec, vault: vault, drive: drive));
 }
 
 class BerkaskuApp extends StatelessWidget {
-  const BerkaskuApp({super.key, required this.store, required this.sec, required this.vault});
+  const BerkaskuApp({
+    super.key,
+    required this.store,
+    required this.sec,
+    required this.vault,
+    required this.drive,
+  });
 
   final Store store;
   final Security sec;
   final Vault vault;
+  final DriveSync drive;
 
   @override
   Widget build(BuildContext context) {
@@ -42,18 +52,25 @@ class BerkaskuApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
       ),
       themeMode: ThemeMode.system,
-      home: AppGate(store: store, sec: sec, vault: vault),
+      home: AppGate(store: store, sec: sec, vault: vault, drive: drive),
     );
   }
 }
 
 /// Mengatur layar awal: sambutan, kunci PIN, atau beranda.
 class AppGate extends StatefulWidget {
-  const AppGate({super.key, required this.store, required this.sec, required this.vault});
+  const AppGate({
+    super.key,
+    required this.store,
+    required this.sec,
+    required this.vault,
+    required this.drive,
+  });
 
   final Store store;
   final Security sec;
   final Vault vault;
+  final DriveSync drive;
 
   @override
   State<AppGate> createState() => _AppGateState();
@@ -80,6 +97,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused) {
       _pausedAt = widget.sec.externalActive ? null : DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
+      widget.drive.scheduleSync(delay: const Duration(seconds: 2));
       final t = _pausedAt;
       _pausedAt = null;
       if (t != null &&
@@ -106,7 +124,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
         if (!sec.hasPin && !sec.setupSeen) {
           return WelcomeScreen(sec: sec);
         }
-        return MainShell(store: widget.store, sec: sec, vault: widget.vault);
+        return MainShell(store: widget.store, sec: sec, vault: widget.vault, drive: widget.drive);
       },
     );
   }

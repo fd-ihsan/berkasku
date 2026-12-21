@@ -1,17 +1,28 @@
 import 'package:flutter/material.dart';
 
+import '../drive_sync.dart';
 import '../security.dart';
 import '../storage.dart';
+import '../vault.dart';
 import '../widgets/common.dart';
+import 'drive_screen.dart';
 import 'pin_screens.dart';
 
-const String kAppVersion = '0.4.1';
+const String kAppVersion = '0.5.0';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.store, required this.sec});
+  const SettingsScreen({
+    super.key,
+    required this.store,
+    required this.sec,
+    required this.vault,
+    required this.drive,
+  });
 
   final Store store;
   final Security sec;
+  final Vault vault;
+  final DriveSync drive;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -158,10 +169,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: Text(snap.hasData ? fmtBytes(snap.data!) : 'Menghitung...'),
               ),
             ),
-            const ListTile(
-              leading: Icon(Icons.cloud_outlined),
-              title: Text('Sinkron Google Drive'),
-              subtitle: Text('Segera hadir di versi berikutnya.'),
+            ListenableBuilder(
+              listenable: widget.drive,
+              builder: (context, _) => ListTile(
+                leading: const Icon(Icons.cloud_outlined),
+                title: const Text('Google Drive'),
+                subtitle: Text(
+                  !widget.drive.enabled
+                      ? 'Belum terhubung'
+                      : widget.drive.syncing
+                          ? 'Menyinkronkan...'
+                          : '${widget.drive.email ?? 'Perlu login ulang'} • ${widget.drive.pendingCount} menunggu',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DriveScreen(
+                      drive: widget.drive,
+                      store: widget.store,
+                      sec: sec,
+                      vault: widget.vault,
+                    ),
+                  ),
+                ),
+              ),
             ),
             const Divider(),
             const _Header('Tentang'),
