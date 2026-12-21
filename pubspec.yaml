@@ -1,7 +1,7 @@
 name: berkasku
 description: Simpan berkas dan password pribadi dengan aman.
 publish_to: 'none'
-version: 0.8.0+1
+version: 0.9.0+1
 
 environment:
   sdk: ^3.5.0

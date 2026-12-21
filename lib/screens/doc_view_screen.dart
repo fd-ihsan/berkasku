@@ -45,6 +45,18 @@ class _DocViewScreenState extends State<DocViewScreen> {
     if (mounted) Navigator.pop(context);
   }
 
+  Future<void> _offload(Doc doc) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus salinan di HP?',
+      message: 'Berkas tetap aman di Google Drive dan diunduh lagi saat dibuka.',
+      yes: 'Hapus salinan',
+    );
+    if (!ok) return;
+    await store.offload(doc);
+    if (mounted) Navigator.pop(context);
+  }
+
   Future<void> _share(Doc doc) async {
     final kind = await pickShareKind(context, doc);
     if (kind == null || !mounted) return;
@@ -137,13 +149,17 @@ class _DocViewScreenState extends State<DocViewScreen> {
                         builder: (_) => EditDocScreen(store: store, doc: doc),
                       ),
                     );
+                  } else if (v == 'offload') {
+                    _offload(doc);
                   } else {
                     _delete(doc);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Ubah data')),
-                  PopupMenuItem(value: 'delete', child: Text('Hapus')),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'edit', child: Text('Ubah data')),
+                  if (store.canOffload(doc))
+                    const PopupMenuItem(value: 'offload', child: Text('Hapus salinan di HP')),
+                  const PopupMenuItem(value: 'delete', child: Text('Hapus')),
                 ],
               ),
             ],

@@ -247,6 +247,48 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Hemat ruang ----------
+
+  /// Gambar kecil untuk kartu. Jika salinan HP dihapus, pakai thumb.jpg.
+  File previewOf(Doc d) => d.offloaded
+      ? File(p.join(root.path, d.profileId, d.id, 'thumb.jpg'))
+      : fileOf(d.pages.first);
+
+  /// Boleh dihapus dari HP jika semua halaman sudah ada di Drive.
+  bool canOffload(Doc d) =>
+      !d.offloaded && !d.needsSync && d.pages.every((e) => d.driveIds.containsKey(e));
+
+  Future<void> offload(Doc d) async {
+    if (!canOffload(d)) return;
+    if (!d.isPdf && d.pages.isNotEmpty) {
+      try {
+        await FlutterImageCompress.compressAndGetFile(
+          fileOf(d.pages.first).path,
+          p.join(root.path, d.profileId, d.id, 'thumb.jpg'),
+          minWidth: 400,
+          minHeight: 400,
+          quality: 70,
+          format: CompressFormat.jpeg,
+        );
+      } catch (_) {}
+    }
+    for (final rel in d.pages) {
+      final f = fileOf(rel);
+      if (await f.exists()) await f.delete();
+    }
+    d.offloaded = true;
+    await _save();
+    PaintingBinding.instance.imageCache.clear();
+    notifyListeners();
+  }
+
+  Future<void> markLocalAgain(Doc d) async {
+    d.offloaded = false;
+    await _save();
+    PaintingBinding.instance.imageCache.clear();
+    notifyListeners();
+  }
+
   // ---------- Sinkron Drive ----------
 
   Future<void> markSynced(Doc doc, Map<String, String> ids, String parent, DateTime at) async {

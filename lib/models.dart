@@ -84,6 +84,9 @@ class Doc {
   /// Kapan terakhir berhasil diunggah.
   DateTime? syncedAt;
 
+  /// True jika salinan di HP dihapus (hanya ada di Drive + gambar kecil).
+  bool offloaded = false;
+
   bool get isPdf => type == 'pdf';
 
   /// True jika belum diunggah atau ada perubahan setelah unggahan terakhir.
@@ -107,6 +110,7 @@ class Doc {
         'driveIds': driveIds,
         'driveParent': driveParent,
         'syncedAt': syncedAt?.toIso8601String(),
+        'offloaded': offloaded,
       };
 
   factory Doc.fromJson(Map<String, dynamic> j) => Doc(
@@ -125,5 +129,6 @@ class Doc {
         ..driveIds = ((j['driveIds'] as Map?) ?? const {})
             .map((k, v) => MapEntry(k.toString(), v.toString()))
         ..driveParent = j['driveParent'] as String?
-        ..syncedAt = j['syncedAt'] == null ? null : DateTime.tryParse(j['syncedAt'] as String);
+        ..syncedAt = j['syncedAt'] == null ? null : DateTime.tryParse(j['syncedAt'] as String)
+        ..offloaded = (j['offloaded'] as bool?) ?? false;
 }

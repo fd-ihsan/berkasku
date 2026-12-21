@@ -42,7 +42,12 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          FilesTab(store: widget.store, sec: widget.sec, updater: widget.updater),
+          FilesTab(
+            store: widget.store,
+            sec: widget.sec,
+            updater: widget.updater,
+            drive: widget.drive,
+          ),
           PasswordTab(store: widget.store, sec: widget.sec, vault: widget.vault),
           SettingsScreen(
             store: widget.store,

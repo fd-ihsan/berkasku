@@ -218,6 +218,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             ListenableBuilder(
+              listenable: widget.store,
+              builder: (context, _) {
+                final n = widget.store.docs.where(widget.store.canOffload).length;
+                return ListTile(
+                  leading: const Icon(Icons.cleaning_services_outlined),
+                  title: const Text('Hemat ruang HP'),
+                  subtitle: Text(
+                    n == 0
+                        ? 'Tidak ada berkas yang sudah di Drive dan bisa dihapus salinannya.'
+                        : '$n berkas bisa dihapus dari HP. Tetap aman di Drive.',
+                  ),
+                  enabled: n > 0 && widget.drive.connected,
+                  onTap: () async {
+                    final ok = await confirmDialog(
+                      context,
+                      title: 'Hapus salinan di HP?',
+                      message: '$n berkas dihapus dari HP, tetap ada di Google Drive. '
+                          'Saat dibuka, berkas diunduh lagi (perlu internet).',
+                      yes: 'Hapus salinan',
+                    );
+                    if (!ok) return;
+                    for (final d in widget.store.docs.where(widget.store.canOffload).toList()) {
+                      await widget.store.offload(d);
+                    }
+                    if (mounted) snack(context, 'Selesai. Ruang HP dihemat.');
+                  },
+                );
+              },
+            ),
+            ListenableBuilder(
               listenable: widget.drive,
               builder: (context, _) => ListTile(
                 leading: const Icon(Icons.cloud_outlined),

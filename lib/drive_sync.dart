@@ -461,6 +461,29 @@ class DriveSync extends ChangeNotifier {
     }
   }
 
+  /// Unduh kembali halaman berkas yang salinannya sudah dihapus dari HP.
+  /// Mengembalikan null jika berhasil, atau pesan kesalahan.
+  Future<String?> fetchDoc(Doc d) async {
+    if (!enabled || _account == null) return 'Hubungkan Google Drive dulu untuk membuka berkas ini.';
+    try {
+      for (final rel in d.pages) {
+        final id = d.driveIds[rel];
+        if (id == null) return 'Berkas tidak ditemukan di Drive.';
+        final res = await _call(() => _jsonReq('GET', Uri.parse('$_api/files/$id?alt=media')));
+        final f = store.fileOf(rel);
+        await f.parent.create(recursive: true);
+        await f.writeAsBytes(res.bodyBytes, flush: true);
+      }
+      await store.markLocalAgain(d);
+      return null;
+    } on DriveHttpError catch (e) {
+      if (e.code == 404) return 'File ini sudah tidak ada di Drive.';
+      return _explain(e);
+    } catch (e) {
+      return _explain(e);
+    }
+  }
+
   // ---------- Password terenkripsi ----------
 
   Future<void> uploadVaultBackup(Uint8List encrypted) async {

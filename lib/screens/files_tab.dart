@@ -9,6 +9,7 @@ import '../widgets/motion.dart';
 import 'package:animations/animations.dart';
 import 'add_doc_screen.dart';
 import 'doc_view_screen.dart';
+import '../drive_sync.dart';
 import '../updater.dart';
 import 'pin_screens.dart';
 
@@ -16,11 +17,18 @@ import 'pin_screens.dart';
 const Set<String> _kWalletCategories = {'Identitas', 'Kendaraan'};
 
 class FilesTab extends StatefulWidget {
-  const FilesTab({super.key, required this.store, required this.sec, required this.updater});
+  const FilesTab({
+    super.key,
+    required this.store,
+    required this.sec,
+    required this.updater,
+    required this.drive,
+  });
 
   final Store store;
   final Security sec;
   final Updater updater;
+  final DriveSync drive;
 
   @override
   State<FilesTab> createState() => _FilesTabState();
@@ -54,7 +62,33 @@ class _FilesTabState extends State<FilesTab> {
     );
   }
 
-  void _open(Doc d) {
+  Future<void> _open(Doc d) async {
+    if (d.offloaded) {
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+                SizedBox(width: 16),
+                Expanded(child: Text('Mengambil dari Google Drive...')),
+              ],
+            ),
+          ),
+        ),
+      );
+      final err = await widget.drive.fetchDoc(d);
+      if (!mounted) return;
+      Navigator.pop(context);
+      if (err != null) {
+        snack(context, err);
+        return;
+      }
+    }
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(

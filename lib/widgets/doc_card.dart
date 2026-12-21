@@ -88,7 +88,7 @@ class DocCard extends StatelessWidget {
                     Opacity(
                       opacity: 0.32,
                       child: Image.file(
-                        store.fileOf(doc.pages.first),
+                        store.previewOf(doc),
                         fit: BoxFit.cover,
                         cacheWidth: 540,
                         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
@@ -172,7 +172,7 @@ class DocTile extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: Image.file(
-        store.fileOf(doc.pages.first),
+        store.previewOf(doc),
         width: 54,
         height: 54,
         fit: BoxFit.cover,
@@ -189,7 +189,7 @@ class DocTile extends StatelessWidget {
     final sub = [
       if (doc.isPdf) 'PDF' else '${doc.pages.length} hal',
       if (doc.tags.isNotEmpty) doc.tags.join(', '),
-      doc.needsSync ? '📱' : '✅',
+      doc.needsSync ? '📱' : (doc.offloaded ? '☁️' : '✅'),
     ].join(' • ');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
