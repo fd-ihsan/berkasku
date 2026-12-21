@@ -12,6 +12,7 @@ class PinPad extends StatefulWidget {
     this.resetToken = 0,
     this.bottomLeft,
     this.enabled = true,
+    this.header,
   });
 
   static const int length = 6;
@@ -23,6 +24,7 @@ class PinPad extends StatefulWidget {
   final ValueChanged<String> onComplete;
   final Widget? bottomLeft;
   final bool enabled;
+  final Widget? header;
 
   @override
   State<PinPad> createState() => _PinPadState();
@@ -80,7 +82,7 @@ class _PinPadState extends State<PinPad> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.lock_outline, size: 40, color: scheme.primary),
+            widget.header ?? Icon(Icons.lock_outline, size: 40, color: scheme.primary),
             const SizedBox(height: 16),
             Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
             if (widget.subtitle != null) ...[

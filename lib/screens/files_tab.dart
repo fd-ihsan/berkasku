@@ -10,6 +10,7 @@ import 'package:animations/animations.dart';
 import 'add_doc_screen.dart';
 import 'doc_view_screen.dart';
 import '../drive_sync.dart';
+import '../theme.dart';
 import '../updater.dart';
 import 'pin_screens.dart';
 
@@ -124,11 +125,11 @@ class _FilesTabState extends State<FilesTab> {
                   children: [
                     CircleAvatar(
                       radius: 17,
-                      backgroundColor: scheme.primary,
+                      backgroundColor: kGold,
                       child: Text(
                         name.isEmpty ? '?' : name.substring(0, 1).toUpperCase(),
-                        style: TextStyle(
-                          color: scheme.onPrimary,
+                        style: const TextStyle(
+                          color: kNavy900,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -192,7 +193,7 @@ class _FilesTabState extends State<FilesTab> {
             transitionType: ContainerTransitionType.fadeThrough,
             tappable: false,
             closedElevation: 6,
-            closedColor: Theme.of(context).colorScheme.primaryContainer,
+            closedColor: Theme.of(context).colorScheme.secondaryContainer,
             closedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             openBuilder: (_, __) => AddDocScreen(
               store: widget.store,
@@ -210,13 +211,13 @@ class _FilesTabState extends State<FilesTab> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.add, color: Theme.of(context).colorScheme.onPrimaryContainer),
+                        Icon(Icons.add, color: Theme.of(context).colorScheme.onSecondaryContainer),
                         const SizedBox(width: 10),
                         Text(
                           'Tambah',
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onPrimaryContainer,
+                            color: Theme.of(context).colorScheme.onSecondaryContainer,
                           ),
                         ),
                       ],

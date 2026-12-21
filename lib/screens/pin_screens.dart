@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../security.dart';
+import '../theme.dart';
 import '../widgets/pin_pad.dart';
 
 /// Layar sambutan pertama kali: tawarkan buat PIN (boleh dilewati).
@@ -19,16 +20,22 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
+    return NavyBackdrop(
+      child: Builder(
+        builder: (context) {
+          final scheme = Theme.of(context).colorScheme;
+          return Padding(
           padding: const EdgeInsets.all(28),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.folder_shared_outlined, size: 84, color: scheme.primary),
+              Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: Image.asset('assets/images/logo.png', width: 104, height: 104),
+                ),
+              ),
               const SizedBox(height: 24),
               Text(
                 'Selamat datang di Berkasku',
@@ -76,7 +83,8 @@ class WelcomeScreen extends StatelessWidget {
               ),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../security.dart';
+import '../theme.dart';
 import '../widgets/pin_pad.dart';
 
 class LockScreen extends StatefulWidget {
@@ -91,31 +92,34 @@ class _LockScreenState extends State<LockScreen> {
     final message = locked
         ? 'Terlalu banyak percobaan.\nCoba lagi dalam ${remaining.inSeconds + 1} detik.'
         : _error;
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: PinPad(
-                title: 'Berkasku',
-                subtitle: 'Masukkan PIN untuk membuka',
-                error: message,
-                resetToken: _reset,
-                enabled: !locked,
-                onComplete: _onPin,
-                bottomLeft: widget.sec.biometricOn
-                    ? IconButton(
-                        iconSize: 38,
-                        icon: const Icon(Icons.fingerprint),
-                        onPressed: locked ? null : _bio,
-                      )
-                    : null,
+    return NavyBackdrop(
+      child: Column(
+        children: [
+          Expanded(
+            child: PinPad(
+              title: 'Berkasku',
+              subtitle: 'Masukkan PIN untuk membuka',
+              error: message,
+              resetToken: _reset,
+              enabled: !locked,
+              onComplete: _onPin,
+              header: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Image.asset('assets/images/logo.png', width: 72, height: 72),
               ),
+              bottomLeft: widget.sec.biometricOn
+                  ? IconButton(
+                      iconSize: 38,
+                      color: Colors.white,
+                      icon: const Icon(Icons.fingerprint),
+                      onPressed: locked ? null : _bio,
+                    )
+                  : null,
             ),
-            TextButton(onPressed: _forgot, child: const Text('Lupa PIN?')),
-            const SizedBox(height: 8),
-          ],
-        ),
+          ),
+          TextButton(onPressed: _forgot, child: const Text('Lupa PIN?')),
+          const SizedBox(height: 8),
+        ],
       ),
     );
   }

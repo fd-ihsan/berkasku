@@ -7,6 +7,7 @@ import 'screens/shell.dart';
 import 'reminders.dart';
 import 'security.dart';
 import 'storage.dart';
+import 'theme.dart';
 import 'updater.dart';
 import 'vault.dart';
 
@@ -62,19 +63,16 @@ class BerkaskuApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const seed = Color(0xFF2F6FED);
     return MaterialApp(
       title: 'Berkasku',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: seed),
+      theme: buildAppTheme(),
+      themeMode: ThemeMode.light,
+      // Ukuran huruf tidak mengikuti pengaturan HP agar tampilan tetap rapi.
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+        child: child!,
       ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
-      ),
-      themeMode: ThemeMode.system,
       home: AppGate(store: store, sec: sec, vault: vault, drive: drive, updater: updater, reminders: reminders),
     );
   }
