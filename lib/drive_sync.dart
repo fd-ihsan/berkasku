@@ -362,7 +362,11 @@ class DriveSync extends ChangeNotifier {
       'v': 1,
       'savedAt': DateTime.now().toIso8601String(),
       'profiles': store.profiles.map((e) => e.toJson()).toList(),
-      'docs': store.docs.map((e) => e.toJson()).toList(),
+      'docs': store.docs.map((e) {
+        final j = e.toJson();
+        j.remove('ocr'); // teks hasil baca tidak diunggah
+        return j;
+      }).toList(),
     }));
     await _putNamed(kMetaName, 'application/json', Uint8List.fromList(data), sys);
   }

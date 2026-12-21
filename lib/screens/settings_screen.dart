@@ -220,6 +220,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ListenableBuilder(
               listenable: widget.store,
               builder: (context, _) {
+                final todo = widget.store.docs
+                    .where((d) => !d.isPdf && !d.offloaded && d.ocr == null && d.pages.isNotEmpty)
+                    .toList();
+                return ListTile(
+                  leading: const Icon(Icons.document_scanner_outlined),
+                  title: const Text('Baca teks dari foto'),
+                  subtitle: Text(
+                    todo.isEmpty
+                        ? 'Semua foto sudah dibaca. Isi berkas bisa dicari.'
+                        : '${todo.length} berkas belum dibaca. Ketuk untuk memproses.',
+                  ),
+                  enabled: todo.isNotEmpty,
+                  onTap: () async {
+                    showDialog<void>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => PopScope(
+                        canPop: false,
+                        child: AlertDialog(
+                          content: Row(
+                            children: [
+                              const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+                              const SizedBox(width: 16),
+                              Expanded(child: Text('Membaca ${todo.length} berkas...')),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                    for (final d in todo) {
+                      await widget.store.indexDoc(d);
+                    }
+                    if (mounted) {
+                      Navigator.pop(context);
+                      snack(context, 'Selesai. Coba cari kata dari isi berkas.');
+                    }
+                  },
+                );
+              },
+            ),
+            ListenableBuilder(
+              listenable: widget.store,
+              builder: (context, _) {
                 final n = widget.store.docs.where(widget.store.canOffload).length;
                 return ListTile(
                   leading: const Icon(Icons.cleaning_services_outlined),

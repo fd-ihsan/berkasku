@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -9,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
+import 'ocr.dart';
 
 /// Sisi terpendek foto setelah dikompres (px). 1200 => foto 4:3 jadi ~1600x1200.
 const int kImageMinSide = 1200;
@@ -135,7 +137,7 @@ class Store extends ChangeNotifier {
       if (d.profileId != currentProfileId) return false;
       if (category != null && d.category != category) return false;
       if (words.isEmpty) return true;
-      final hay = '${d.title} ${d.category} ${d.tags.join(' ')} ${d.note}'.toLowerCase();
+      final hay = '${d.title} ${d.category} ${d.tags.join(' ')} ${d.note} ${d.ocr ?? ''}'.toLowerCase();
       return words.every((w) => hay.contains(w));
     }).toList();
     list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -204,7 +206,26 @@ class Store extends ChangeNotifier {
     docs.add(doc);
     await _save();
     notifyListeners();
+    if (type != 'pdf') unawaited(indexDoc(doc));
     return doc;
+  }
+
+  /// Baca teks dari semua halaman foto agar isi berkas bisa dicari.
+  Future<void> indexDoc(Doc doc) async {
+    if (doc.isPdf || doc.offloaded || doc.pages.isEmpty) return;
+    try {
+      final parts = <String>[];
+      for (final rel in doc.pages) {
+        final f = fileOf(rel);
+        if (!await f.exists()) continue;
+        parts.add(await recognizeImage(f.path));
+      }
+      var text = parts.join('\n').trim();
+      if (text.length > 20000) text = text.substring(0, 20000);
+      doc.ocr = text;
+      await _save();
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> updateDoc(
@@ -236,6 +257,7 @@ class Store extends ChangeNotifier {
       ..clearLiveImages();
     await _save();
     notifyListeners();
+    unawaited(indexDoc(doc));
   }
 
   Future<void> deleteDoc(Doc doc) async {

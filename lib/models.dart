@@ -84,6 +84,9 @@ class Doc {
   /// Kapan terakhir berhasil diunggah.
   DateTime? syncedAt;
 
+  /// Teks hasil baca otomatis dari foto (null = belum dibaca).
+  String? ocr;
+
   /// True jika salinan di HP dihapus (hanya ada di Drive + gambar kecil).
   bool offloaded = false;
 
@@ -111,6 +114,7 @@ class Doc {
         'driveParent': driveParent,
         'syncedAt': syncedAt?.toIso8601String(),
         'offloaded': offloaded,
+        'ocr': ocr,
       };
 
   factory Doc.fromJson(Map<String, dynamic> j) => Doc(
@@ -130,5 +134,6 @@ class Doc {
             .map((k, v) => MapEntry(k.toString(), v.toString()))
         ..driveParent = j['driveParent'] as String?
         ..syncedAt = j['syncedAt'] == null ? null : DateTime.tryParse(j['syncedAt'] as String)
-        ..offloaded = (j['offloaded'] as bool?) ?? false;
+        ..offloaded = (j['offloaded'] as bool?) ?? false
+        ..ocr = j['ocr'] as String?;
 }
