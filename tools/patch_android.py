@@ -199,6 +199,18 @@ if os.path.exists(kts):
             g = re.sub(r"(^dependencies\s*\{\n)", r"\1" + dep, g, count=1, flags=re.M)
         else:
             g = g.rstrip("\n") + "\n\ndependencies {\n" + dep + "}\n"
+    # Aturan R8: kelas bahasa Mandarin/Jepang/Korea/Devanagari milik ML Kit tidak dipakai (hanya Latin).
+    with open("android/app/proguard-rules.pro", "w", encoding="utf-8") as f:
+        f.write("-dontwarn com.google.mlkit.vision.text.**\n")
+    if "proguard-rules.pro" not in g:
+        if not re.search(r"release\s*\{", g):
+            sys.exit("blok release tidak ditemukan di build.gradle.kts")
+        g = re.sub(
+            r"(release\s*\{)",
+            r'\1\n            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")',
+            g,
+            count=1,
+        )
     with open(kts, "w", encoding="utf-8") as f:
         f.write(g)
     print("Desugaring (kts) aktif.")
@@ -213,6 +225,15 @@ elif os.path.exists(groovy):
             g = re.sub(r"(^dependencies\s*\{\n)", r"\1" + dep, g, count=1, flags=re.M)
         else:
             g = g.rstrip("\n") + "\n\ndependencies {\n" + dep + "}\n"
+    with open("android/app/proguard-rules.pro", "w", encoding="utf-8") as f:
+        f.write("-dontwarn com.google.mlkit.vision.text.**\n")
+    if "proguard-rules.pro" not in g:
+        g = re.sub(
+            r"(release\s*\{)",
+            r"\1\n            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'",
+            g,
+            count=1,
+        )
     with open(groovy, "w", encoding="utf-8") as f:
         f.write(g)
     print("Desugaring (groovy) aktif.")
