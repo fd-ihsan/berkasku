@@ -4,6 +4,7 @@ import 'drive_sync.dart';
 import 'screens/lock_screen.dart';
 import 'screens/pin_screens.dart';
 import 'screens/shell.dart';
+import 'reminders.dart';
 import 'security.dart';
 import 'storage.dart';
 import 'updater.dart';
@@ -22,7 +23,23 @@ Future<void> main() async {
   final drive = DriveSync(store, sec);
   await drive.load();
   final updater = Updater()..checkSoon();
-  runApp(BerkaskuApp(store: store, sec: sec, vault: vault, drive: drive, updater: updater));
+  final reminders = Reminders(store, sec);
+  await reminders.init();
+  if (sec.remindersOn && !sec.notifAsked) {
+    // Minta izin notifikasi sekali, setelah layar tampil.
+    Future<void>.delayed(const Duration(seconds: 4), () async {
+      await sec.markNotifAsked();
+      await reminders.requestPermission();
+    });
+  }
+  runApp(BerkaskuApp(
+    store: store,
+    sec: sec,
+    vault: vault,
+    drive: drive,
+    updater: updater,
+    reminders: reminders,
+  ));
 }
 
 class BerkaskuApp extends StatelessWidget {
@@ -33,6 +50,7 @@ class BerkaskuApp extends StatelessWidget {
     required this.vault,
     required this.drive,
     required this.updater,
+    required this.reminders,
   });
 
   final Store store;
@@ -40,6 +58,7 @@ class BerkaskuApp extends StatelessWidget {
   final Vault vault;
   final DriveSync drive;
   final Updater updater;
+  final Reminders reminders;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +75,7 @@ class BerkaskuApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
       ),
       themeMode: ThemeMode.system,
-      home: AppGate(store: store, sec: sec, vault: vault, drive: drive, updater: updater),
+      home: AppGate(store: store, sec: sec, vault: vault, drive: drive, updater: updater, reminders: reminders),
     );
   }
 }
@@ -70,6 +89,7 @@ class AppGate extends StatefulWidget {
     required this.vault,
     required this.drive,
     required this.updater,
+    required this.reminders,
   });
 
   final Store store;
@@ -77,6 +97,7 @@ class AppGate extends StatefulWidget {
   final Vault vault;
   final DriveSync drive;
   final Updater updater;
+  final Reminders reminders;
 
   @override
   State<AppGate> createState() => _AppGateState();
@@ -136,6 +157,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
           vault: widget.vault,
           drive: widget.drive,
           updater: widget.updater,
+          reminders: widget.reminders,
         );
       },
     );

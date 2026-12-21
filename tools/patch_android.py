@@ -96,6 +96,11 @@ if os.path.isdir(ICON_SRC):
         if os.path.exists(src):
             os.makedirs(dst_dir, exist_ok=True)
             shutil.copy(src, os.path.join(dst_dir, "ic_launcher.png"))
+    for extra in ("ic_stat_notify.png",):
+        src = os.path.join(ICON_SRC, "drawable-nodpi", extra)
+        if os.path.exists(src):
+            os.makedirs(os.path.join(RES, "drawable-nodpi"), exist_ok=True)
+            shutil.copy(src, os.path.join(RES, "drawable-nodpi", extra))
     fg = os.path.join(ICON_SRC, "drawable-nodpi", "ic_launcher_foreground.png")
     if os.path.exists(fg):
         os.makedirs(os.path.join(RES, "drawable-nodpi"), exist_ok=True)
@@ -118,3 +123,68 @@ if os.path.isdir(ICON_SRC):
                 '</resources>\n'
             )
     print("Ikon aplikasi dipasang.")
+
+
+# --- Notifikasi terjadwal (pengingat masa berlaku) ---
+with open(MANIFEST, encoding="utf-8") as f:
+    m = f.read()
+notif_perms = (
+    '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
+    '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>\n'
+)
+if "POST_NOTIFICATIONS" not in m:
+    m = m.replace("<application", notif_perms + "    <application", 1)
+receivers = (
+    '        <receiver android:exported="false"\n'
+    '            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>\n'
+    '        <receiver android:exported="false"\n'
+    '            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n'
+    '            <intent-filter>\n'
+    '                <action android:name="android.intent.action.BOOT_COMPLETED"/>\n'
+    '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n'
+    '                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>\n'
+    '                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>\n'
+    '            </intent-filter>\n'
+    '        </receiver>\n'
+)
+if "ScheduledNotificationReceiver" not in m:
+    m = m.replace("</application>", receivers + "    </application>", 1)
+with open(MANIFEST, "w", encoding="utf-8") as f:
+    f.write(m)
+
+# flutter_local_notifications butuh core library desugaring
+DESUGAR_VER = "2.1.4"
+kts = "android/app/build.gradle.kts"
+groovy = "android/app/build.gradle"
+if os.path.exists(kts):
+    with open(kts, encoding="utf-8") as f:
+        g = f.read()
+    if "isCoreLibraryDesugaringEnabled" not in g:
+        if not re.search(r"compileOptions\s*\{", g):
+            sys.exit("compileOptions tidak ditemukan di build.gradle.kts")
+        g = re.sub(r"(compileOptions\s*\{)", r"\1\n        isCoreLibraryDesugaringEnabled = true", g, count=1)
+    if "coreLibraryDesugaring(" not in g:
+        dep = f'    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:{DESUGAR_VER}")\n'
+        if re.search(r"^dependencies\s*\{", g, re.M):
+            g = re.sub(r"(^dependencies\s*\{\n)", r"\1" + dep, g, count=1, flags=re.M)
+        else:
+            g = g.rstrip("\n") + "\n\ndependencies {\n" + dep + "}\n"
+    with open(kts, "w", encoding="utf-8") as f:
+        f.write(g)
+    print("Desugaring (kts) aktif.")
+elif os.path.exists(groovy):
+    with open(groovy, encoding="utf-8") as f:
+        g = f.read()
+    if "coreLibraryDesugaringEnabled" not in g:
+        g = re.sub(r"(compileOptions\s*\{)", r"\1\n        coreLibraryDesugaringEnabled true", g, count=1)
+    if "coreLibraryDesugaring '" not in g:
+        dep = f"    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:{DESUGAR_VER}'\n"
+        if re.search(r"^dependencies\s*\{", g, re.M):
+            g = re.sub(r"(^dependencies\s*\{\n)", r"\1" + dep, g, count=1, flags=re.M)
+        else:
+            g = g.rstrip("\n") + "\n\ndependencies {\n" + dep + "}\n"
+    with open(groovy, "w", encoding="utf-8") as f:
+        f.write(g)
+    print("Desugaring (groovy) aktif.")
+else:
+    sys.exit("build.gradle(.kts) aplikasi tidak ditemukan.")

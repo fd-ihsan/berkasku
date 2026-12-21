@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../drive_sync.dart';
+import '../reminders.dart';
 import '../security.dart';
 import '../storage.dart';
 import '../updater.dart';
@@ -18,6 +19,7 @@ class MainShell extends StatefulWidget {
     required this.vault,
     required this.drive,
     required this.updater,
+    required this.reminders,
   });
 
   final Store store;
@@ -25,6 +27,7 @@ class MainShell extends StatefulWidget {
   final Vault vault;
   final DriveSync drive;
   final Updater updater;
+  final Reminders reminders;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -47,6 +50,7 @@ class _MainShellState extends State<MainShell> {
             vault: widget.vault,
             drive: widget.drive,
             updater: widget.updater,
+            reminders: widget.reminders,
           ),
         ],
       ),

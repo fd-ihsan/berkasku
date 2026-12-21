@@ -23,6 +23,21 @@ class Security extends ChangeNotifier {
   int _fails = 0;
   DateTime? _lockedUntil;
 
+  /// Pengingat masa berlaku berkas (notifikasi).
+  bool remindersOn = true;
+  bool notifAsked = false;
+
+  Future<void> setRemindersOn(bool on) async {
+    remindersOn = on;
+    await _storage.write(key: 'remind', value: on ? '1' : '0');
+    notifyListeners();
+  }
+
+  Future<void> markNotifAsked() async {
+    notifAsked = true;
+    await _storage.write(key: 'notif_asked', value: '1');
+  }
+
   /// Lama aplikasi boleh ditinggalkan sebelum PIN diminta lagi (menit).
   static const lockChoices = [1, 5, 10, 30];
   int lockMinutes = 5;
@@ -53,6 +68,8 @@ class Security extends ChangeNotifier {
       _hash = await _storage.read(key: 'pin_hash');
       biometricOn = (await _storage.read(key: 'bio')) == '1';
       setupSeen = (await _storage.read(key: 'setup_seen')) == '1';
+      remindersOn = (await _storage.read(key: 'remind')) != '0';
+      notifAsked = (await _storage.read(key: 'notif_asked')) == '1';
       final lm = int.tryParse(await _storage.read(key: 'lock_min') ?? '') ?? 5;
       lockMinutes = lockChoices.contains(lm) ? lm : 5;
       _fails = int.tryParse(await _storage.read(key: 'fails') ?? '0') ?? 0;
@@ -65,7 +82,7 @@ class Security extends ChangeNotifier {
       _hash = null;
       biometricOn = false;
       try {
-        for (final k in ['pin_salt', 'pin_hash', 'bio', 'setup_seen', 'fails', 'until', 'lock_min']) {
+        for (final k in ['pin_salt', 'pin_hash', 'bio', 'setup_seen', 'fails', 'until', 'lock_min', 'remind', 'notif_asked']) {
           await _storage.delete(key: k);
         }
       } catch (_) {}

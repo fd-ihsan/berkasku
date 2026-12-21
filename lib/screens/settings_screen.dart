@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../drive_sync.dart';
+import '../reminders.dart';
 import '../security.dart';
 import '../storage.dart';
 import '../updater.dart';
@@ -17,6 +18,7 @@ class SettingsScreen extends StatefulWidget {
     required this.vault,
     required this.drive,
     required this.updater,
+    required this.reminders,
   });
 
   final Store store;
@@ -24,6 +26,7 @@ class SettingsScreen extends StatefulWidget {
   final Vault vault;
   final DriveSync drive;
   final Updater updater;
+  final Reminders reminders;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -160,6 +163,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: _removePin,
               ),
             ],
+            const Divider(),
+            const _Header('Pengingat'),
+            SwitchListTile(
+              secondary: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Pengingat masa berlaku'),
+              subtitle: const Text('Notifikasi jam 08.00: 30, 7, 1 hari sebelum dan saat berakhir.'),
+              value: sec.remindersOn,
+              onChanged: (v) async {
+                await sec.setRemindersOn(v);
+                if (v) {
+                  final ok = await widget.reminders.requestPermission();
+                  if (!ok && mounted) {
+                    snack(context, 'Izin notifikasi belum diberikan. Aktifkan di pengaturan HP.');
+                  }
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.notification_add_outlined),
+              title: const Text('Tes notifikasi'),
+              onTap: () async {
+                final ok = await widget.reminders.requestPermission();
+                if (!ok) {
+                  if (mounted) snack(context, 'Izin notifikasi belum diberikan.');
+                  return;
+                }
+                await widget.reminders.showTest();
+              },
+            ),
             const Divider(),
             const _Header('Penyimpanan'),
             FutureBuilder<int>(
