@@ -34,6 +34,16 @@ jobs:
           flutter-version: 3.35.x
           cache: true
 
+      - name: Pulihkan cache Gradle
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}-${{ github.run_id }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Siapkan proyek Android
         shell: bash
         run: |
@@ -135,3 +145,12 @@ jobs:
           } > issue.md
           gh issue create -R "$GITHUB_REPOSITORY" \
             --title "Build gagal #$GITHUB_RUN_NUMBER" --body-file issue.md || true
+
+      - name: Simpan cache Gradle
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}-${{ github.run_id }}
