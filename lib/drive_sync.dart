@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'models.dart';
 import 'security.dart';
 import 'storage.dart';
+import 'vault.dart';
 
 const String _scope = 'https://www.googleapis.com/auth/drive.file';
 const String _api = 'https://www.googleapis.com/drive/v3';
@@ -47,6 +48,10 @@ class DriveSync extends ChangeNotifier {
   GoogleSignInAccount? _account;
   bool enabled = false;
   bool syncing = false;
+
+  /// Login pertama sedang berjalan: berkas dari Drive dipulihkan dulu sebelum
+  /// sinkronisasi dimulai, supaya cadangan di Drive tidak tertimpa data kosong.
+  bool initialPending = false;
   String? error;
   DateTime? lastSync;
   String? message;
@@ -69,6 +74,7 @@ class DriveSync extends ChangeNotifier {
       if (await _stateFile.exists()) {
         final j = jsonDecode(await _stateFile.readAsString()) as Map<String, dynamic>;
         enabled = (j['enabled'] as bool?) ?? false;
+        initialPending = (j['initial'] as bool?) ?? false;
         lastSync = j['lastSync'] == null ? null : DateTime.tryParse(j['lastSync'] as String);
         _folders = ((j['folders'] as Map?) ?? const {})
             .map((k, v) => MapEntry(k.toString(), v.toString()));
@@ -89,6 +95,7 @@ class DriveSync extends ChangeNotifier {
     try {
       await _stateFile.writeAsString(jsonEncode({
         'enabled': enabled,
+        'initial': initialPending,
         'lastSync': lastSync?.toIso8601String(),
         'folders': _folders,
       }));
@@ -100,7 +107,7 @@ class DriveSync extends ChangeNotifier {
   }
 
   void scheduleSync({Duration delay = const Duration(seconds: 4)}) {
-    if (!enabled) return;
+    if (!enabled || initialPending) return;
     _debounce?.cancel();
     _debounce = Timer(delay, () {
       if (pendingCount > 0 || lastSync == null) syncNow();
@@ -109,7 +116,7 @@ class DriveSync extends ChangeNotifier {
 
   // ---------- Login ----------
 
-  Future<bool> signIn() async {
+  Future<bool> signIn({bool initial = false}) async {
     error = null;
     notifyListeners();
     try {
@@ -117,9 +124,10 @@ class DriveSync extends ChangeNotifier {
       if (a == null) return false;
       _account = a;
       enabled = true;
+      initialPending = initial;
       await _saveState();
       notifyListeners();
-      scheduleSync(delay: const Duration(seconds: 1));
+      if (!initial) scheduleSync(delay: const Duration(seconds: 1));
       return true;
     } catch (e) {
       error = _explain(e);
@@ -128,7 +136,16 @@ class DriveSync extends ChangeNotifier {
     }
   }
 
+  /// Dipanggil setelah pemulihan awal selesai: mulai sinkronisasi biasa.
+  Future<void> finishInitial() async {
+    initialPending = false;
+    await _saveState();
+    notifyListeners();
+    scheduleSync(delay: const Duration(seconds: 1));
+  }
+
   Future<void> signOut() async {
+    initialPending = false;
     _debounce?.cancel();
     try {
       await _gsi.signOut();
@@ -415,7 +432,7 @@ class DriveSync extends ChangeNotifier {
   // ---------- Pulihkan ----------
 
   /// Ambil berkas dari Drive yang belum ada di HP ini. Mengembalikan pesan hasil.
-  Future<String> restoreFiles() async {
+  Future<String> restoreFiles({bool replaceEmptyDefault = false}) async {
     if (syncing || !enabled) return 'Sedang sibuk.';
     syncing = true;
     error = null;
@@ -432,7 +449,7 @@ class DriveSync extends ChangeNotifier {
       final docs = ((j['docs'] as List?) ?? const [])
           .map((e) => Doc.fromJson(e as Map<String, dynamic>))
           .toList();
-      await store.mergeProfiles(profiles);
+      await store.mergeProfiles(profiles, replaceEmptyDefault: replaceEmptyDefault);
       var added = 0;
       var failed = 0;
       for (final d in docs) {
@@ -447,7 +464,9 @@ class DriveSync extends ChangeNotifier {
             await f.writeAsBytes(res.bodyBytes, flush: true);
           }
           d.syncedAt = DateTime.now();
+          d.offloaded = false;
           await store.addRestoredDoc(d);
+          unawaited(store.indexDoc(d));
           added++;
         } catch (e) {
           if (e is DriveAuthError) rethrow;
@@ -510,5 +529,58 @@ class DriveSync extends ChangeNotifier {
     _periodic?.cancel();
     _client.close();
     super.dispose();
+  }
+}
+
+/// Mencadangkan password (terenkripsi) ke Drive secara otomatis setiap ada perubahan.
+/// Kata sandi cadangan disimpan di penyimpanan aman HP.
+class VaultAutoBackup {
+  VaultAutoBackup(this.vault, this.drive, this.sec) {
+    vault.addListener(() {
+      _dirty = true;
+      schedule();
+    });
+  }
+
+  final Vault vault;
+  final DriveSync drive;
+  final Security sec;
+  Timer? _timer;
+  bool _dirty = false;
+  bool _running = false;
+
+  /// Tandai perlu cadangan (mis. setelah kata sandi cadangan baru dibuat).
+  void markDirty() {
+    _dirty = true;
+    schedule(delay: const Duration(seconds: 2));
+  }
+
+  void schedule({Duration delay = const Duration(seconds: 20)}) {
+    _timer?.cancel();
+    _timer = Timer(delay, _run);
+  }
+
+  /// Jalankan sekarang jika ada yang belum tercadang (mis. saat aplikasi ke latar).
+  void flush() {
+    if (_dirty) {
+      _timer?.cancel();
+      _run();
+    }
+  }
+
+  Future<void> _run() async {
+    final pass = sec.vaultPass;
+    if (!_dirty || _running || pass == null || !drive.connected || !vault.ready) return;
+    _running = true;
+    try {
+      final data = await vault.exportEncrypted(pass);
+      await drive.uploadVaultBackup(data);
+      _dirty = false;
+    } catch (_) {
+      // Gagal (mis. offline): coba lagi nanti.
+      schedule(delay: const Duration(minutes: 2));
+    } finally {
+      _running = false;
+    }
   }
 }

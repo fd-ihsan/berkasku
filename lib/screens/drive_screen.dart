@@ -111,7 +111,8 @@ class _DriveScreenState extends State<DriveScreen> {
     final ok = await confirmDialog(
       context,
       title: 'Putuskan Google Drive?',
-      message: 'Berkas di HP dan di Drive tidak dihapus. Hanya sinkronisasi yang berhenti.',
+      message: 'Berkas di HP dan di Drive tidak dihapus. Anda akan diminta login Google lagi '
+          '(misalnya untuk ganti akun).',
       yes: 'Putuskan',
     );
     if (ok) await drive.signOut();
@@ -256,7 +257,7 @@ class _DriveScreenState extends State<DriveScreen> {
                   '• Aplikasi hanya bisa melihat file yang dibuatnya sendiri.\n'
                   '• Foto yang diambil saat offline antre dan terunggah otomatis saat ada internet.\n'
                   '• Berkas tidak dienkripsi di Drive agar bisa dicari dari laptop. Password tetap dienkripsi.\n'
-                  '• Login tidak wajib. Tanpa login, semua tetap tersimpan di HP.',
+                  '• Login Google wajib agar data tetap aman jika HP hilang atau PIN lupa.',
                 ),
                 if (drive.error != null) ...[
                   const SizedBox(height: 12),

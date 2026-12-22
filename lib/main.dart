@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'drive_sync.dart';
 import 'screens/lock_screen.dart';
+import 'screens/login_screen.dart';
 import 'screens/pin_screens.dart';
 import 'screens/shell.dart';
 import 'reminders.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   });
   final drive = DriveSync(store, sec);
   await drive.load();
+  final backup = VaultAutoBackup(vault, drive, sec);
   final updater = Updater()..checkSoon();
   final reminders = Reminders(store, sec);
   await reminders.init();
@@ -38,6 +40,7 @@ Future<void> main() async {
     sec: sec,
     vault: vault,
     drive: drive,
+    backup: backup,
     updater: updater,
     reminders: reminders,
   ));
@@ -50,6 +53,7 @@ class BerkaskuApp extends StatelessWidget {
     required this.sec,
     required this.vault,
     required this.drive,
+    required this.backup,
     required this.updater,
     required this.reminders,
   });
@@ -58,6 +62,7 @@ class BerkaskuApp extends StatelessWidget {
   final Security sec;
   final Vault vault;
   final DriveSync drive;
+  final VaultAutoBackup backup;
   final Updater updater;
   final Reminders reminders;
 
@@ -73,7 +78,15 @@ class BerkaskuApp extends StatelessWidget {
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
         child: child!,
       ),
-      home: AppGate(store: store, sec: sec, vault: vault, drive: drive, updater: updater, reminders: reminders),
+      home: AppGate(
+        store: store,
+        sec: sec,
+        vault: vault,
+        drive: drive,
+        backup: backup,
+        updater: updater,
+        reminders: reminders,
+      ),
     );
   }
 }
@@ -86,6 +99,7 @@ class AppGate extends StatefulWidget {
     required this.sec,
     required this.vault,
     required this.drive,
+    required this.backup,
     required this.updater,
     required this.reminders,
   });
@@ -94,6 +108,7 @@ class AppGate extends StatefulWidget {
   final Security sec;
   final Vault vault;
   final DriveSync drive;
+  final VaultAutoBackup backup;
   final Updater updater;
   final Reminders reminders;
 
@@ -121,6 +136,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _pausedAt = widget.sec.externalActive ? null : DateTime.now();
+      widget.backup.flush();
     } else if (state == AppLifecycleState.resumed) {
       widget.drive.scheduleSync(delay: const Duration(seconds: 2));
       final t = _pausedAt;
@@ -137,7 +153,7 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.sec,
+      listenable: Listenable.merge([widget.sec, widget.drive]),
       builder: (context, _) {
         final sec = widget.sec;
         if (sec.hasPin && !_unlocked) {
@@ -146,8 +162,20 @@ class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
             onUnlocked: () => setState(() => _unlocked = true),
           );
         }
+        // Login Google wajib: data selalu punya salinan di Drive.
+        if (!widget.drive.enabled || widget.drive.initialPending) {
+          return GoogleLoginScreen(
+            drive: widget.drive,
+            store: widget.store,
+            vault: widget.vault,
+            sec: sec,
+          );
+        }
         if (!sec.hasPin && !sec.setupSeen) {
           return WelcomeScreen(sec: sec);
+        }
+        if (!sec.hasVaultPass) {
+          return VaultPassSetupScreen(sec: sec, onDone: widget.backup.markDirty);
         }
         return MainShell(
           store: widget.store,

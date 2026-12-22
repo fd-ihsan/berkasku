@@ -50,6 +50,16 @@ class Security extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Kata sandi cadangan password (untuk cadangan otomatis ke Google Drive).
+  String? vaultPass;
+  bool get hasVaultPass => vaultPass != null && vaultPass!.isNotEmpty;
+
+  Future<void> setVaultPass(String v) async {
+    vaultPass = v;
+    await _storage.write(key: 'vault_pass', value: v);
+    notifyListeners();
+  }
+
   /// Pengingat masa berlaku berkas (notifikasi).
   bool remindersOn = true;
   bool notifAsked = false;
@@ -99,6 +109,7 @@ class Security extends ChangeNotifier {
       if (allowScreenshots) await _applyScreenFlag();
       remindersOn = (await _storage.read(key: 'remind')) != '0';
       gridView = (await _storage.read(key: 'grid_view')) == '1';
+      vaultPass = await _storage.read(key: 'vault_pass');
       notifAsked = (await _storage.read(key: 'notif_asked')) == '1';
       final lm = int.tryParse(await _storage.read(key: 'lock_min') ?? '') ?? 5;
       lockMinutes = lockChoices.contains(lm) ? lm : 5;

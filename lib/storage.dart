@@ -351,7 +351,15 @@ class Store extends ChangeNotifier {
   }
 
   /// Gabungkan profil dari cadangan (yang belum ada saja).
-  Future<void> mergeProfiles(List<Profile> remote) async {
+  Future<void> mergeProfiles(List<Profile> remote, {bool replaceEmptyDefault = false}) async {
+    // HP baru: ganti profil kosong bawaan dengan profil dari Drive.
+    if (replaceEmptyDefault && docs.isEmpty && profiles.length <= 1 && remote.isNotEmpty) {
+      profiles = List<Profile>.of(remote);
+      currentProfileId = profiles.first.id;
+      await _save();
+      notifyListeners();
+      return;
+    }
     for (final r in remote) {
       if (!profiles.any((e) => e.id == r.id)) profiles.add(r);
     }

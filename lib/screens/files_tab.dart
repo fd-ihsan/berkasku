@@ -110,7 +110,7 @@ class FilesTabState extends State<FilesTab> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.store, widget.sec, widget.updater]),
+      listenable: Listenable.merge([widget.store, widget.sec, widget.updater, widget.drive]),
       builder: (context, _) {
         final store = widget.store;
         final name = store.currentProfile.name;
@@ -342,6 +342,8 @@ class FilesTabState extends State<FilesTab> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 96),
       children: [
+        if (widget.drive.enabled && !widget.drive.connected)
+          StaggerIn(index: 0, child: _loginBanner(scheme)),
         if (widget.updater.hasUpdate) StaggerIn(index: 0, child: _updateBanner(scheme)),
         if (!widget.sec.hasPin) StaggerIn(index: 0, child: _pinBanner(scheme)),
         if (total == 0) StaggerIn(index: 1, child: _firstTimeCard(scheme)),
@@ -491,6 +493,28 @@ class FilesTabState extends State<FilesTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _loginBanner(ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Card(
+        elevation: 0,
+        color: scheme.errorContainer,
+        child: ListTile(
+          leading: Icon(Icons.cloud_off_outlined, color: scheme.onErrorContainer),
+          title: Text(
+            'Login Google perlu diulang',
+            style: TextStyle(fontWeight: FontWeight.w600, color: scheme.onErrorContainer),
+          ),
+          subtitle: Text(
+            'Berkas baru belum terunggah ke Drive. Ketuk untuk login.',
+            style: TextStyle(color: scheme.onErrorContainer),
+          ),
+          onTap: widget.drive.signIn,
+        ),
       ),
     );
   }

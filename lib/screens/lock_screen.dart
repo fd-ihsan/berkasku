@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../reset.dart';
 import '../security.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import '../widgets/pin_pad.dart';
 
 class LockScreen extends StatefulWidget {
@@ -67,22 +69,20 @@ class _LockScreenState extends State<LockScreen> {
     _syncTimer();
   }
 
-  void _forgot() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Lupa PIN?'),
-        content: const Text(
-          'PIN tidak bisa dipulihkan. Satu-satunya cara adalah menghapus data aplikasi '
-          '(Pengaturan HP > Aplikasi > Berkasku > Penyimpanan > Hapus data).\n\n'
-          'Berkas yang hanya ada di HP ikut terhapus. Berkas yang sudah tersinkron ke '
-          'Google Drive tetap aman.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Mengerti')),
-        ],
-      ),
+  Future<void> _forgot() async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Lupa PIN?',
+      message: 'PIN tidak bisa dilihat kembali. Caranya: data aplikasi di HP ini dihapus, '
+          'lalu Anda masuk lagi dengan Google dan berkas diunduh kembali dari Drive.\n\n'
+          '• Berkas yang belum tersinkron (ikon HP) akan hilang.\n'
+          '• Password dipulihkan dengan kata sandi cadangan.\n'
+          '• Aplikasi akan menutup sendiri. Buka lagi setelahnya.',
+      yes: 'Hapus data dan mulai ulang',
+      danger: true,
     );
+    if (!ok) return;
+    await wipeLocalDataAndExit();
   }
 
   @override
