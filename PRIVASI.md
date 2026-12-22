@@ -4,7 +4,7 @@ Berkasku adalah aplikasi penyimpan berkas dan password pribadi.
 
 **Data yang disimpan.** Foto, PDF, catatan, dan password yang Anda masukkan disimpan di HP Anda. Pengembang tidak memiliki server dan tidak menerima data Anda.
 
-**Google Drive (opsional).** Jika Anda menghubungkan akun Google, berkas dikirim langsung dari HP ke Google Drive Anda sendiri. Aplikasi memakai izin `drive.file`, sehingga hanya bisa melihat file yang dibuatnya sendiri. Berkas tidak dienkripsi di Drive agar bisa dicari. Password dicadangkan dalam bentuk terenkripsi dengan kata sandi cadangan buatan Anda.
+**Google Drive.** Aplikasi meminta Anda masuk dengan akun Google, dan berkas dikirim langsung dari HP ke Google Drive Anda sendiri. Aplikasi memakai izin `drive.file`, sehingga hanya bisa melihat file yang dibuatnya sendiri. Berkas tidak dienkripsi di Drive agar bisa dicari. Password dicadangkan dalam bentuk terenkripsi dengan kata sandi cadangan buatan Anda.
 
 **Yang tidak dilakukan.** Tidak ada iklan, pelacakan, analitik, atau penjualan data. Data tidak dibagikan ke pihak lain.
 
