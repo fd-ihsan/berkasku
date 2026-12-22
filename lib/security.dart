@@ -41,6 +41,15 @@ class Security extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tampilan daftar berkas: false = daftar ke bawah, true = 2 kotak per baris.
+  bool gridView = false;
+
+  Future<void> setGridView(bool v) async {
+    gridView = v;
+    await _storage.write(key: 'grid_view', value: v ? '1' : '0');
+    notifyListeners();
+  }
+
   /// Pengingat masa berlaku berkas (notifikasi).
   bool remindersOn = true;
   bool notifAsked = false;
@@ -89,6 +98,7 @@ class Security extends ChangeNotifier {
       allowScreenshots = (await _storage.read(key: 'allow_ss')) == '1';
       if (allowScreenshots) await _applyScreenFlag();
       remindersOn = (await _storage.read(key: 'remind')) != '0';
+      gridView = (await _storage.read(key: 'grid_view')) == '1';
       notifAsked = (await _storage.read(key: 'notif_asked')) == '1';
       final lm = int.tryParse(await _storage.read(key: 'lock_min') ?? '') ?? 5;
       lockMinutes = lockChoices.contains(lm) ? lm : 5;

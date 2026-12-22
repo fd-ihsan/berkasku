@@ -17,6 +17,13 @@ import 'pin_screens.dart';
 /// Kategori yang ditampilkan sebagai "kartu penting" di beranda.
 const Set<String> _kWalletCategories = {'Identitas', 'Kendaraan'};
 
+const SliverGridDelegate _kGridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+  crossAxisCount: 2,
+  mainAxisSpacing: 10,
+  crossAxisSpacing: 10,
+  mainAxisExtent: 210,
+);
+
 class FilesTab extends StatefulWidget {
   const FilesTab({
     super.key,
@@ -32,10 +39,10 @@ class FilesTab extends StatefulWidget {
   final DriveSync drive;
 
   @override
-  State<FilesTab> createState() => _FilesTabState();
+  State<FilesTab> createState() => FilesTabState();
 }
 
-class _FilesTabState extends State<FilesTab> {
+class FilesTabState extends State<FilesTab> {
   final TextEditingController _search = TextEditingController();
   String? _category;
 
@@ -47,7 +54,8 @@ class _FilesTabState extends State<FilesTab> {
 
   bool get _listMode => _search.text.trim().isNotEmpty || _category != null;
 
-  void _backToMain() {
+  /// Kembali ke menu utama berkas (keluar dari kategori / hasil cari).
+  void backToMain() {
     setState(() {
       _category = null;
       _search.clear();
@@ -110,7 +118,7 @@ class _FilesTabState extends State<FilesTab> {
         return PopScope(
           canPop: !_listMode,
           onPopInvokedWithResult: (didPop, result) {
-            if (!didPop) _backToMain();
+            if (!didPop) backToMain();
           },
           child: Scaffold(
           appBar: AppBar(
@@ -157,6 +165,13 @@ class _FilesTabState extends State<FilesTab> {
                 ),
               ),
             ),
+            actions: [
+              IconButton(
+                tooltip: widget.sec.gridView ? 'Tampilan daftar' : 'Tampilan 2 kotak per baris',
+                icon: Icon(widget.sec.gridView ? Icons.view_list : Icons.grid_view),
+                onPressed: () => widget.sec.setGridView(!widget.sec.gridView),
+              ),
+            ],
           ),
           body: Column(
             children: [
@@ -247,7 +262,7 @@ class _FilesTabState extends State<FilesTab> {
                 IconButton(
                   tooltip: 'Kembali',
                   icon: const Icon(Icons.arrow_back),
-                  onPressed: _backToMain,
+                  onPressed: backToMain,
                 ),
                 Container(
                   width: 32,
@@ -278,15 +293,27 @@ class _FilesTabState extends State<FilesTab> {
                       ? 'Belum ada berkas di kategori ini.\nTekan "Tambah" untuk menambah.'
                       : 'Tidak ada berkas yang cocok.',
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 96, top: 4),
-                  itemCount: docs.length,
-                  itemBuilder: (context, i) => StaggerIn(
-                    key: ValueKey(docs[i].id),
-                    index: i,
-                    child: DocTile(doc: docs[i], store: store, onTap: () => _open(docs[i])),
-                  ),
-                ),
+              : widget.sec.gridView
+                  ? GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      gridDelegate: _kGridDelegate,
+                      itemCount: docs.length,
+                      itemBuilder: (context, i) => StaggerIn(
+                        key: ValueKey('g${docs[i].id}'),
+                        index: i,
+                        child: DocGridItem(
+                            doc: docs[i], store: store, onTap: () => _open(docs[i])),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 96, top: 4),
+                      itemCount: docs.length,
+                      itemBuilder: (context, i) => StaggerIn(
+                        key: ValueKey(docs[i].id),
+                        index: i,
+                        child: DocTile(doc: docs[i], store: store, onTap: () => _open(docs[i])),
+                      ),
+                    ),
         ),
       ],
     );
@@ -328,12 +355,7 @@ class _FilesTabState extends State<FilesTab> {
         ],
         if (soon.isNotEmpty) ...[
           _section('Segera berakhir'),
-          for (final e in soon.take(5).toList().asMap().entries)
-            StaggerIn(
-              key: ValueKey('s${e.value.id}'),
-              index: e.key,
-              child: DocTile(doc: e.value, store: store, onTap: () => _open(e.value)),
-            ),
+          _docBlock(soon.take(5).toList(), 's', store),
         ],
         _section('Kategori'),
         Padding(
@@ -361,13 +383,36 @@ class _FilesTabState extends State<FilesTab> {
         ),
         if (recent.isNotEmpty) ...[
           _section('Terbaru'),
-          for (final e in recent.asMap().entries)
-            StaggerIn(
-              key: ValueKey('r${e.value.id}'),
-              index: e.key,
-              child: DocTile(doc: e.value, store: store, onTap: () => _open(e.value)),
-            ),
+          _docBlock(recent, 'r', store),
         ],
+      ],
+    );
+  }
+
+  /// Kumpulan berkas di beranda, mengikuti pilihan tampilan (daftar / kotak).
+  Widget _docBlock(List<Doc> docs, String prefix, Store store) {
+    if (widget.sec.gridView) {
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        gridDelegate: _kGridDelegate,
+        itemCount: docs.length,
+        itemBuilder: (context, i) => StaggerIn(
+          key: ValueKey('$prefix-g${docs[i].id}'),
+          index: i,
+          child: DocGridItem(doc: docs[i], store: store, onTap: () => _open(docs[i])),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        for (final e in docs.asMap().entries)
+          StaggerIn(
+            key: ValueKey('$prefix${e.value.id}'),
+            index: e.key,
+            child: DocTile(doc: e.value, store: store, onTap: () => _open(e.value)),
+          ),
       ],
     );
   }

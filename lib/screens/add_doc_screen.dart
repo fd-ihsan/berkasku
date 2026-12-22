@@ -1,15 +1,22 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:pdfx/pdfx.dart';
 
 import '../security.dart';
 import '../storage.dart';
 import '../widgets/common.dart';
 import '../widgets/media_helpers.dart';
 import '../widgets/meta_fields.dart';
+import 'edit_image_screen.dart';
+
+/// Batas halaman per berkas. Lebih dari ini dipecah jadi beberapa berkas.
+const int kMaxPagesPerDoc = 30;
 
 class AddDocScreen extends StatefulWidget {
   const AddDocScreen({
@@ -33,8 +40,9 @@ class _AddDocScreenState extends State<AddDocScreen> {
   late final MetaDraft _draft = MetaDraft(category: widget.initialCategory);
   final ImagePicker _picker = ImagePicker();
   final List<String> _paths = [];
-  String? _type; // 'image' | 'pdf'
+  String? _type; // selalu 'image' (PDF diubah jadi gambar)
   bool _saving = false;
+  String? _busyText; // sedang mengubah PDF jadi gambar
 
   @override
   void dispose() {
@@ -42,7 +50,7 @@ class _AddDocScreenState extends State<AddDocScreen> {
     super.dispose();
   }
 
-  bool get _canSave => _paths.isNotEmpty && _draft.title.text.trim().isNotEmpty && !_saving;
+  bool get _canSave => _paths.isNotEmpty && _draft.title.text.trim().isNotEmpty && !_saving && _busyText == null;
 
   void _addImages(List<String> list) {
     if (!mounted) return;
@@ -86,19 +94,64 @@ class _AddDocScreenState extends State<AddDocScreen> {
     );
     final path = (r == null || r.files.isEmpty) ? null : r.files.first.path;
     if (path == null || !mounted) return;
+    setState(() => _busyText = 'Membaca PDF...');
+    final out = <String>[];
+    try {
+      final tmp = await getTemporaryDirectory();
+      final stamp = DateTime.now().microsecondsSinceEpoch;
+      final doc = await PdfDocument.openFile(path);
+      try {
+        final total = doc.pagesCount;
+        for (var i = 1; i <= total; i++) {
+          if (!mounted) return;
+          setState(() => _busyText = 'Mengubah PDF jadi gambar... $i/$total');
+          final page = await doc.getPage(i);
+          try {
+            final scale = (1500 / min(page.width, page.height)).clamp(1.0, 3.0).toDouble();
+            final img = await page.render(
+              width: page.width * scale,
+              height: page.height * scale,
+              format: PdfPageImageFormat.jpeg,
+              backgroundColor: '#FFFFFF',
+              quality: 85,
+            );
+            if (img == null) continue;
+            final f = File(p.join(tmp.path, 'pdf_${stamp}_$i.jpg'));
+            await f.writeAsBytes(img.bytes);
+            out.add(f.path);
+          } finally {
+            await page.close();
+          }
+        }
+      } finally {
+        await doc.close();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _busyText = null);
+        snack(context, 'PDF tidak bisa dibaca (mungkin rusak atau terkunci kata sandi).');
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() {
-      _type = 'pdf';
-      _paths
-        ..clear()
-        ..add(path);
+      _busyText = null;
+      if (out.isEmpty) return;
+      if (_type != 'image') _paths.clear();
+      _type = 'image';
+      _paths.addAll(out);
       if (_draft.title.text.trim().isEmpty) {
         _draft.title.text = p.basenameWithoutExtension(path);
       }
     });
+    if (out.isEmpty) snack(context, 'PDF kosong, tidak ada halaman.');
   }
 
-  Future<void> _crop(int i) async {
-    final out = await widget.sec.external(() => cropImagePath(_paths[i]));
+  Future<void> _edit(int i) async {
+    final out = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => EditImageScreen(path: _paths[i], sec: widget.sec)),
+    );
     if (out == null || !mounted) return;
     setState(() => _paths[i] = out);
   }
@@ -111,15 +164,23 @@ class _AddDocScreenState extends State<AddDocScreen> {
     }
     setState(() => _saving = true);
     try {
-      await widget.store.createDoc(
-        title: _draft.title.text.trim(),
-        category: _draft.category!,
-        tags: _draft.tagList,
-        note: _draft.note.text.trim(),
-        expiry: _draft.expiry,
-        type: _type!,
-        sources: List<String>.of(_paths),
-      );
+      final title = _draft.title.text.trim();
+      final parts = (_paths.length / kMaxPagesPerDoc).ceil();
+      for (var k = 0; k < parts; k++) {
+        final chunk = _paths.sublist(
+          k * kMaxPagesPerDoc,
+          min((k + 1) * kMaxPagesPerDoc, _paths.length),
+        );
+        await widget.store.createDoc(
+          title: parts > 1 ? '$title (${k + 1})' : title,
+          category: _draft.category!,
+          tags: _draft.tagList,
+          note: _draft.note.text.trim(),
+          expiry: _draft.expiry,
+          type: 'image',
+          sources: chunk,
+        );
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
@@ -137,12 +198,12 @@ class _AddDocScreenState extends State<AddDocScreen> {
     return Expanded(
       child: primary
           ? FilledButton(
-              onPressed: _saving ? null : onTap,
+              onPressed: (_saving || _busyText != null) ? null : onTap,
               style: FilledButton.styleFrom(padding: pad),
               child: child,
             )
           : OutlinedButton(
-              onPressed: _saving ? null : onTap,
+              onPressed: (_saving || _busyText != null) ? null : onTap,
               style: OutlinedButton.styleFrom(padding: pad),
               child: child,
             ),
@@ -162,23 +223,6 @@ class _AddDocScreenState extends State<AddDocScreen> {
         child: const Text('Pilih sumber berkas di atas'),
       );
     }
-    if (_type == 'pdf') {
-      return ListTile(
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: scheme.outlineVariant),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        leading: const Icon(Icons.picture_as_pdf_outlined),
-        title: Text(p.basename(_paths.first), maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => setState(() {
-            _paths.clear();
-            _type = null;
-          }),
-        ),
-      );
-    }
     return SizedBox(
       height: 130,
       child: ListView.separated(
@@ -187,15 +231,18 @@ class _AddDocScreenState extends State<AddDocScreen> {
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, i) => Stack(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.file(
-                File(_paths[i]),
-                key: ValueKey(_paths[i]),
-                width: 130,
-                height: 130,
-                fit: BoxFit.cover,
-                cacheWidth: 390,
+            GestureDetector(
+              onTap: _saving ? null : () => _edit(i),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.file(
+                  File(_paths[i]),
+                  key: ValueKey(_paths[i]),
+                  width: 130,
+                  height: 130,
+                  fit: BoxFit.cover,
+                  cacheWidth: 390,
+                ),
               ),
             ),
             Positioned(
@@ -217,7 +264,7 @@ class _AddDocScreenState extends State<AddDocScreen> {
               bottom: 4,
               right: 4,
               child: InkWell(
-                onTap: _saving ? null : () => _crop(i),
+                onTap: _saving ? null : () => _edit(i),
                 child: const CircleAvatar(
                   radius: 15,
                   backgroundColor: Colors.black54,
@@ -266,17 +313,37 @@ class _AddDocScreenState extends State<AddDocScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: _saving ? null : _camera,
+                      onPressed: (_saving || _busyText != null) ? null : _camera,
                       icon: const Icon(Icons.photo_camera_outlined, size: 18),
                       label: const Text('Foto biasa (tanpa scan)'),
                     ),
                   ),
                   Text(
                     _type == 'image'
-                        ? '${_paths.length} halaman. Tekan ikon potong di foto untuk memotong atau memutar.'
-                        : 'Scan memotong tepi dokumen otomatis. Foto diperkecil agar hemat penyimpanan.',
+                        ? '${_paths.length} halaman. Tekan foto untuk pratinjau, memutar, atau memotong.'
+                        : 'Scan memotong tepi dokumen otomatis. PDF diubah jadi gambar per halaman.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if (_paths.length > kMaxPagesPerDoc)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Lebih dari $kMaxPagesPerDoc halaman: disimpan jadi '
+                        '${(_paths.length / kMaxPagesPerDoc).ceil()} berkas '
+                        '(maks $kMaxPagesPerDoc halaman per berkas).',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(context).colorScheme.tertiary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  if (_busyText != null) ...[
+                    const SizedBox(height: 10),
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 4),
+                    Text(_busyText!, style: Theme.of(context).textTheme.bodySmall),
+                  ],
                   const SizedBox(height: 12),
                   _preview(),
                   const SizedBox(height: 20),

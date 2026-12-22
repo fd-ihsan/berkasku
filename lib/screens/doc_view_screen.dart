@@ -72,6 +72,12 @@ class _DocViewScreenState extends State<DocViewScreen> {
     if (mounted) snack(context, 'Halaman ${index + 1} diperbarui');
   }
 
+  Future<void> _rotate(Doc doc) async {
+    final index = _page.clamp(0, doc.pages.length - 1).toInt();
+    final ok = await store.rotatePage(doc, index);
+    if (!ok && mounted) snack(context, 'Gagal memutar gambar');
+  }
+
   void _info(Doc doc) {
     showModalBottomSheet<void>(
       context: context,
@@ -124,12 +130,6 @@ class _DocViewScreenState extends State<DocViewScreen> {
           appBar: AppBar(
             title: Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis),
             actions: [
-              if (!doc.isPdf)
-                IconButton(
-                  tooltip: 'Potong / putar halaman ini',
-                  icon: const Icon(Icons.crop_rotate),
-                  onPressed: () => _editPage(doc),
-                ),
               IconButton(
                 tooltip: 'Bagikan',
                 icon: const Icon(Icons.share_outlined),
@@ -164,6 +164,32 @@ class _DocViewScreenState extends State<DocViewScreen> {
               ),
             ],
           ),
+          bottomNavigationBar: doc.isPdf
+              ? null
+              : SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _rotate(doc),
+                            icon: const Icon(Icons.rotate_right),
+                            label: const Text('Putar 90°'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _editPage(doc),
+                            icon: const Icon(Icons.crop),
+                            label: const Text('Potong'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
           body: doc.isPdf
               ? _PdfBody(key: ValueKey(doc.id), file: store.fileOf(doc.pages.first))
               : _ImagePages(

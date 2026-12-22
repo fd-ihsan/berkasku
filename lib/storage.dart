@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
 import 'ocr.dart';
+import 'widgets/media_helpers.dart';
 
 /// Sisi terpendek foto setelah dikompres (px). 1200 => foto 4:3 jadi ~1600x1200.
 const int kImageMinSide = 1200;
@@ -267,6 +268,27 @@ class Store extends ChangeNotifier {
     docs.removeWhere((d) => d.id == doc.id);
     await _save();
     notifyListeners();
+  }
+
+  /// Putar satu halaman foto 90 derajat (seluruh gambar, tanpa memotong).
+  /// Mengembalikan false jika gagal.
+  Future<bool> rotatePage(Doc doc, int index) async {
+    if (doc.isPdf || index < 0 || index >= doc.pages.length) return false;
+    final dst = fileOf(doc.pages[index]);
+    final out = await rotateImage90(dst.path);
+    if (out == null) return false;
+    await File(out).copy(dst.path);
+    try {
+      await File(out).delete();
+    } catch (_) {}
+    doc.updatedAt = DateTime.now();
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    await _save();
+    notifyListeners();
+    unawaited(indexDoc(doc));
+    return true;
   }
 
   // ---------- Hemat ruang ----------

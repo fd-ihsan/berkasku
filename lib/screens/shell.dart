@@ -35,6 +35,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  final GlobalKey<FilesTabState> _filesKey = GlobalKey<FilesTabState>();
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +44,7 @@ class _MainShellState extends State<MainShell> {
         index: _index,
         children: [
           FilesTab(
+            key: _filesKey,
             store: widget.store,
             sec: widget.sec,
             updater: widget.updater,
@@ -61,7 +63,11 @@ class _MainShellState extends State<MainShell> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          // Tab Berkas ditekan lagi: kembali ke menu utama berkas.
+          if (i == 0 && _index == 0) _filesKey.currentState?.backToMain();
+          setState(() => _index = i);
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.folder_outlined),

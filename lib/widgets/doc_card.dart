@@ -251,3 +251,109 @@ class DocTile extends StatelessWidget {
     );
   }
 }
+
+/// Kotak berkas untuk tampilan 2 per baris: gambar besar + judul.
+class DocGridItem extends StatelessWidget {
+  const DocGridItem({super.key, required this.doc, required this.store, required this.onTap});
+
+  final Doc doc;
+  final Store store;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = categoryColor(doc.category);
+    final Widget fallback = Container(
+      color: color.withAlpha(40),
+      alignment: Alignment.center,
+      child: Icon(
+        doc.isPdf ? Icons.picture_as_pdf_outlined : categoryIcon(doc.category),
+        color: color,
+        size: 40,
+      ),
+    );
+    return Pressable(
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (doc.isPdf || doc.pages.isEmpty)
+                      fallback
+                    else
+                      Image.file(
+                        store.previewOf(doc),
+                        fit: BoxFit.cover,
+                        cacheWidth: 480,
+                        errorBuilder: (_, __, ___) => fallback,
+                      ),
+                    if (doc.expiry != null)
+                      Positioned(top: 6, right: 6, child: ExpiryChip(doc: doc)),
+                    if (!doc.isPdf && doc.pages.length > 1)
+                      Positioned(
+                        bottom: 6,
+                        left: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${doc.pages.length} hal',
+                            style: const TextStyle(color: Colors.white, fontSize: 11),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      doc.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            doc.category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
