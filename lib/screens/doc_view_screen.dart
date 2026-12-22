@@ -8,6 +8,7 @@ import '../security.dart';
 import '../share_helper.dart';
 import '../storage.dart';
 import '../widgets/common.dart';
+import '../widgets/doc_card.dart';
 import '../widgets/media_helpers.dart';
 import '../widgets/meta_fields.dart';
 
@@ -98,6 +99,7 @@ class _DocViewScreenState extends State<DocViewScreen> {
               _row(Icons.description_outlined, 'Isi',
                   doc.isPdf ? 'PDF' : '${doc.pages.length} halaman foto'),
               _row(Icons.access_time, 'Dibuat', fmtDate(doc.createdAt)),
+              _row(Icons.cloud_sync_outlined, 'Simpan', syncStatusText(doc)),
               if (doc.note.isNotEmpty) _row(Icons.notes_outlined, 'Catatan', doc.note),
             ],
           ),
@@ -194,6 +196,7 @@ class _DocViewScreenState extends State<DocViewScreen> {
               ? _PdfBody(key: ValueKey(doc.id), file: store.fileOf(doc.pages.first))
               : _ImagePages(
                   key: ValueKey(doc.id),
+                  version: doc.updatedAt.millisecondsSinceEpoch,
                   files: [for (final r in doc.pages) store.fileOf(r)],
                   onPage: (i) => _page = i,
                 ),
@@ -204,8 +207,14 @@ class _DocViewScreenState extends State<DocViewScreen> {
 }
 
 class _ImagePages extends StatefulWidget {
-  const _ImagePages({super.key, required this.files, required this.onPage});
+  const _ImagePages({
+    super.key,
+    required this.files,
+    required this.onPage,
+    required this.version,
+  });
 
+  final int version;
   final List<File> files;
   final ValueChanged<int> onPage;
 
@@ -232,6 +241,7 @@ class _ImagePagesState extends State<_ImagePages> {
             child: Center(
               child: Image.file(
                 widget.files[i],
+                key: ValueKey('${widget.version}-$i'),
                 fit: BoxFit.contain,
                 gaplessPlayback: true,
                 errorBuilder: (_, __, ___) =>

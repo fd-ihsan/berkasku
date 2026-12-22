@@ -5,6 +5,54 @@ import '../storage.dart';
 import 'common.dart';
 import 'motion.dart';
 
+/// Penjelasan status penyimpanan berkas.
+String syncStatusText(Doc d) {
+  if (d.needsSync) return 'Hanya di HP, belum tersinkron';
+  if (d.offloaded) return 'Hanya di Google Drive (salinan di HP dihapus)';
+  final t = d.syncedAt;
+  return t == null
+      ? 'Tersinkron ke Google Drive'
+      : 'Tersinkron ke Google Drive (${fmtDateTime(t)})';
+}
+
+/// Ikon status: hanya di HP / tersinkron ke Drive / hanya di Drive.
+class SyncBadge extends StatelessWidget {
+  const SyncBadge({super.key, required this.doc, this.size = 22, this.onImage = false});
+
+  final Doc doc;
+  final double size;
+  final bool onImage;
+
+  @override
+  Widget build(BuildContext context) {
+    late final IconData icon;
+    late final Color color;
+    if (doc.needsSync) {
+      icon = Icons.smartphone;
+      color = Colors.orange.shade800;
+    } else if (doc.offloaded) {
+      icon = Icons.cloud_outlined;
+      color = Colors.blue.shade700;
+    } else {
+      icon = Icons.cloud_done;
+      color = Colors.green.shade700;
+    }
+    final badge = Icon(icon, size: size * 0.82, color: color);
+    return Tooltip(
+      message: syncStatusText(doc),
+      child: onImage
+          ? Container(
+              width: size + 6,
+              height: size + 6,
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: badge,
+            )
+          : badge,
+    );
+  }
+}
+
 /// Label masa berlaku: merah jika lewat, oranye jika <= 60 hari.
 class ExpiryChip extends StatelessWidget {
   const ExpiryChip({super.key, required this.doc, this.onDark = false});
@@ -89,6 +137,7 @@ class DocCard extends StatelessWidget {
                       opacity: 0.32,
                       child: Image.file(
                         store.previewOf(doc),
+                        key: ValueKey(doc.updatedAt.millisecondsSinceEpoch),
                         fit: BoxFit.cover,
                         cacheWidth: 540,
                         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
@@ -173,6 +222,7 @@ class DocTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       child: Image.file(
         store.previewOf(doc),
+        key: ValueKey(doc.updatedAt.millisecondsSinceEpoch),
         width: 54,
         height: 54,
         fit: BoxFit.cover,
@@ -186,11 +236,7 @@ class DocTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = categoryColor(doc.category);
-    final sub = [
-      if (doc.isPdf) 'PDF' else '${doc.pages.length} hal',
-      if (doc.tags.isNotEmpty) doc.tags.join(', '),
-      doc.needsSync ? '📱' : (doc.offloaded ? '☁️' : '✅'),
-    ].join(' • ');
+    final sub = doc.isPdf ? 'PDF' : '${doc.pages.length} hal';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Pressable(
@@ -242,6 +288,8 @@ class DocTile extends StatelessWidget {
                   const SizedBox(width: 8),
                   ExpiryChip(doc: doc),
                 ],
+                const SizedBox(width: 8),
+                SyncBadge(doc: doc),
               ],
             ),
           ),
@@ -292,10 +340,12 @@ class DocGridItem extends StatelessWidget {
                     else
                       Image.file(
                         store.previewOf(doc),
+                        key: ValueKey(doc.updatedAt.millisecondsSinceEpoch),
                         fit: BoxFit.cover,
                         cacheWidth: 480,
                         errorBuilder: (_, __, ___) => fallback,
                       ),
+                    Positioned(top: 6, left: 6, child: SyncBadge(doc: doc, onImage: true)),
                     if (doc.expiry != null)
                       Positioned(top: 6, right: 6, child: ExpiryChip(doc: doc)),
                     if (!doc.isPdf && doc.pages.length > 1)

@@ -165,13 +165,6 @@ class FilesTabState extends State<FilesTab> {
                 ),
               ),
             ),
-            actions: [
-              IconButton(
-                tooltip: widget.sec.gridView ? 'Tampilan daftar' : 'Tampilan 2 kotak per baris',
-                icon: Icon(widget.sec.gridView ? Icons.view_list : Icons.grid_view),
-                onPressed: () => widget.sec.setGridView(!widget.sec.gridView),
-              ),
-            ],
           ),
           body: Column(
             children: [
@@ -282,6 +275,22 @@ class FilesTabState extends State<FilesTab> {
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                   ),
                 ),
+                _viewToggle(),
+              ],
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Hasil cari (${docs.length})',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                _viewToggle(),
               ],
             ),
           ),
@@ -382,7 +391,20 @@ class FilesTabState extends State<FilesTab> {
           ),
         ),
         if (recent.isNotEmpty) ...[
-          _section('Terbaru'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 8, 4),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Terbaru',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                _viewToggle(),
+              ],
+            ),
+          ),
           _docBlock(recent, 'r', store),
         ],
       ],
@@ -414,6 +436,16 @@ class FilesTabState extends State<FilesTab> {
             child: DocTile(doc: e.value, store: store, onTap: () => _open(e.value)),
           ),
       ],
+    );
+  }
+
+  /// Tombol ganti tampilan: daftar ke bawah <-> 2 kotak per baris.
+  Widget _viewToggle() {
+    final grid = widget.sec.gridView;
+    return IconButton(
+      tooltip: grid ? 'Tampilan daftar' : 'Tampilan 2 kotak per baris',
+      icon: Icon(grid ? Icons.view_list : Icons.grid_view),
+      onPressed: () => widget.sec.setGridView(!grid),
     );
   }
 
