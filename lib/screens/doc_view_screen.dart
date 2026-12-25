@@ -11,6 +11,8 @@ import '../widgets/common.dart';
 import '../widgets/doc_card.dart';
 import '../widgets/media_helpers.dart';
 import '../widgets/meta_fields.dart';
+import '../widgets/page_sources.dart';
+import 'add_pages_screen.dart';
 
 class DocViewScreen extends StatefulWidget {
   const DocViewScreen({
@@ -77,6 +79,77 @@ class _DocViewScreenState extends State<DocViewScreen> {
     final index = _page.clamp(0, doc.pages.length - 1).toInt();
     final ok = await store.rotatePage(doc, index);
     if (!ok && mounted) snack(context, 'Gagal memutar gambar');
+  }
+
+  Future<void> _addPages(Doc doc) async {
+    final src = await showModalBottomSheet<PageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.document_scanner_outlined),
+              title: const Text('Scan'),
+              onTap: () => Navigator.pop(ctx, PageSource.scan),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeri'),
+              onTap: () => Navigator.pop(ctx, PageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Foto biasa (tanpa scan)'),
+              onTap: () => Navigator.pop(ctx, PageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf_outlined),
+              title: const Text('PDF (diubah jadi gambar)'),
+              onTap: () => Navigator.pop(ctx, PageSource.pdf),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (src == null || !mounted) return;
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddPagesScreen(
+          store: store,
+          sec: widget.sec,
+          docId: doc.id,
+          source: src,
+        ),
+      ),
+    );
+    if (ok == true && mounted) {
+      _page = 0;
+      snack(context, 'Halaman ditambahkan');
+    }
+  }
+
+  Future<void> _removePage(Doc doc) async {
+    if (doc.pages.length <= 1) {
+      snack(context, 'Berkas harus punya minimal 1 halaman. Hapus berkasnya jika tidak diperlukan.');
+      return;
+    }
+    final index = _page.clamp(0, doc.pages.length - 1).toInt();
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus halaman ${index + 1}?',
+      message: 'Halaman ini dihapus dari HP dan dari Google Drive.',
+      yes: 'Hapus',
+      danger: true,
+    );
+    if (!ok) return;
+    final done = await store.removePage(doc, index);
+    if (done && mounted) {
+      _page = 0;
+      snack(context, 'Halaman dihapus');
+    }
   }
 
   void _info(Doc doc) {
@@ -173,21 +246,11 @@ class _DocViewScreenState extends State<DocViewScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
                     child: Row(
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _rotate(doc),
-                            icon: const Icon(Icons.rotate_right),
-                            label: const Text('Putar 90°'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _editPage(doc),
-                            icon: const Icon(Icons.crop),
-                            label: const Text('Potong'),
-                          ),
-                        ),
+                        _BarButton(Icons.rotate_right, 'Putar 90°', () => _rotate(doc)),
+                        _BarButton(Icons.crop, 'Potong', () => _editPage(doc)),
+                        _BarButton(Icons.add_photo_alternate_outlined, 'Tambah hal.',
+                            () => _addPages(doc)),
+                        _BarButton(Icons.delete_outline, 'Hapus hal.', () => _removePage(doc)),
                       ],
                     ),
                   ),
@@ -195,13 +258,43 @@ class _DocViewScreenState extends State<DocViewScreen> {
           body: doc.isPdf
               ? _PdfBody(key: ValueKey(doc.id), file: store.fileOf(doc.pages.first))
               : _ImagePages(
-                  key: ValueKey(doc.id),
+                  key: ValueKey('${doc.id}-${doc.pages.length}'),
                   version: doc.updatedAt.millisecondsSinceEpoch,
                   files: [for (final r in doc.pages) store.fileOf(r)],
                   onPage: (i) => _page = i,
                 ),
         );
       },
+    );
+  }
+}
+
+class _BarButton extends StatelessWidget {
+  const _BarButton(this.icon, this.label, this.onTap);
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(height: 2),
+              Text(label, style: TextStyle(fontSize: 12, color: color)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -371,7 +464,7 @@ class _EditDocScreenState extends State<EditDocScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  MetaFields(draft: _draft, onChanged: () => setState(() {})),
+                  MetaFields(draft: _draft, store: widget.store, onChanged: () => setState(() {})),
                 ],
               ),
             ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../storage.dart';
+import 'category_editor.dart';
 import 'common.dart';
 
 /// Data isian (judul, kategori, label, masa berlaku, catatan).
@@ -36,9 +38,10 @@ class MetaDraft {
 }
 
 class MetaFields extends StatefulWidget {
-  const MetaFields({super.key, required this.draft, this.onChanged});
+  const MetaFields({super.key, required this.draft, required this.store, this.onChanged});
 
   final MetaDraft draft;
+  final Store store;
   final VoidCallback? onChanged;
 
   @override
@@ -97,7 +100,7 @@ class _MetaFieldsState extends State<MetaFields> {
               hint: const Text('Pilih kategori'),
               isExpanded: true,
               items: [
-                for (final c in kCategories)
+                for (final c in allCategories())
                   DropdownMenuItem(
                     value: c.name,
                     child: Row(children: [
@@ -106,8 +109,25 @@ class _MetaFieldsState extends State<MetaFields> {
                       Text(c.name),
                     ]),
                   ),
+                const DropdownMenuItem(
+                  value: '__new__',
+                  child: Row(children: [
+                    Icon(Icons.add_circle_outline, size: 20),
+                    SizedBox(width: 10),
+                    Text('Kategori baru...'),
+                  ]),
+                ),
               ],
-              onChanged: (v) {
+              onChanged: (v) async {
+                if (v == '__new__') {
+                  final created = await showCategoryEditor(context, widget.store);
+                  if (created != null && mounted) {
+                    d.category = created;
+                    d.categoryError = false;
+                    _changed();
+                  }
+                  return;
+                }
                 if (v != null) {
                   d.category = v;
                   d.categoryError = false;

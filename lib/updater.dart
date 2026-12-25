@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 /// Versi aplikasi ini. Samakan dengan `version:` di pubspec.yaml.
-const String kAppVersion = '1.3.0';
+const String kAppVersion = '1.5.0';
 
 const String kRepo = 'fd-ihsan/berkasku';
 

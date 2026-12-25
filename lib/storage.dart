@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color, Icons;
 import 'package:flutter/painting.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path/path.dart' as p;
@@ -32,6 +33,9 @@ class Store extends ChangeNotifier {
   /// ID file Drive dari berkas yang sudah dihapus di HP, menunggu dibuang dari Drive.
   List<String> pendingDriveTrash = [];
 
+  /// Data penting (mis. kategori) berubah dan perlu diunggah ke Drive.
+  bool metaDirty = false;
+
   File get _dbFile => File(p.join(root.path, 'db.json'));
 
   Profile get currentProfile =>
@@ -54,6 +58,10 @@ class Store extends ChangeNotifier {
         currentProfileId = (j['current'] as String?) ?? '';
         pendingDriveTrash =
             ((j['trash'] as List?) ?? const []).map((e) => e.toString()).toList();
+        customCategories = ((j['cats'] as List?) ?? const [])
+            .map((e) => DocCategory.fromJson(e as Map<String, dynamic>))
+            .toList();
+        metaDirty = (j['metaDirty'] as bool?) ?? false;
       } catch (_) {
         // db rusak: mulai dari kosong, file tetap ada di folder.
       }
@@ -74,6 +82,8 @@ class Store extends ChangeNotifier {
       'docs': docs.map((e) => e.toJson()).toList(),
       'current': currentProfileId,
       'trash': pendingDriveTrash,
+      'cats': customCategories.map((e) => e.toJson()).toList(),
+      'metaDirty': metaDirty,
     }));
     await tmp.rename(_dbFile.path);
   }
@@ -122,6 +132,78 @@ class Store extends ChangeNotifier {
   }
 
   int docCount(String profileId) => docs.where((d) => d.profileId == profileId).length;
+
+  // ---------- Kategori buatan sendiri ----------
+
+  bool categoryExists(String name, {String? except}) => allCategories().any(
+        (c) => c.name.toLowerCase() == name.toLowerCase() && c.name != except,
+      );
+
+  /// Tambah (oldName null) atau ubah kategori buatan sendiri.
+  /// Mengembalikan pesan kesalahan, atau null jika berhasil.
+  Future<String?> saveCategory({
+    String? oldName,
+    required String name,
+    required String iconKey,
+    required Color color,
+  }) async {
+    final n = name.trim();
+    if (n.isEmpty) return 'Nama kategori belum diisi';
+    if (n.contains('/') || n.contains('\\')) return 'Nama tidak boleh memakai / atau \\';
+    if (categoryExists(n, except: oldName)) return 'Nama sudah dipakai';
+    final cat = DocCategory(n, kIconChoices[iconKey] ?? Icons.folder_outlined, color,
+        custom: true, iconKey: iconKey);
+    if (oldName == null) {
+      customCategories.add(cat);
+    } else {
+      final i = customCategories.indexWhere((c) => c.name == oldName);
+      if (i < 0) return 'Kategori bawaan tidak bisa diubah';
+      customCategories[i] = cat;
+      if (n != oldName) {
+        final now = DateTime.now();
+        for (final d in docs.where((d) => d.category == oldName)) {
+          d.category = n;
+          d.updatedAt = now;
+        }
+      }
+    }
+    metaDirty = true;
+    await _save();
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> clearMetaDirty() async {
+    if (!metaDirty) return;
+    metaDirty = false;
+    await _save();
+  }
+
+  int categoryCount(String name) => docs.where((d) => d.category == name).length;
+
+  /// Hapus kategori buatan sendiri. Berkas di dalamnya dipindah ke "Lainnya".
+  Future<void> deleteCategory(String name) async {
+    final i = customCategories.indexWhere((c) => c.name == name);
+    if (i < 0) return;
+    customCategories.removeAt(i);
+    final now = DateTime.now();
+    for (final d in docs.where((d) => d.category == name)) {
+      d.category = kCategories.last.name;
+      d.updatedAt = now;
+    }
+    metaDirty = true;
+    await _save();
+    notifyListeners();
+  }
+
+  /// Gabungkan kategori dari Drive (saat pemulihan).
+  Future<void> mergeCategories(List<DocCategory> remote) async {
+    for (final c in remote) {
+      if (!allCategories().any((e) => e.name == c.name)) customCategories.add(c);
+    }
+    await _save();
+    notifyListeners();
+  }
 
   // ---------- Berkas ----------
 
@@ -270,6 +352,53 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tambah halaman foto baru di akhir berkas. Mengembalikan jumlah yang ditambahkan.
+  Future<int> addPages(Doc doc, List<String> sources) async {
+    if (doc.isPdf || doc.offloaded || sources.isEmpty) return 0;
+    final rel = p.join(doc.profileId, doc.id);
+    final dir = Directory(p.join(root.path, rel));
+    await dir.create(recursive: true);
+    var n = 0;
+    for (final e in doc.pages) {
+      final m = RegExp(r'hal(\d+)\.jpg$').firstMatch(e);
+      if (m != null) n = max(n, int.parse(m.group(1)!));
+    }
+    var added = 0;
+    for (final src in sources) {
+      n++;
+      final name = 'hal$n.jpg';
+      await _saveImage(src, p.join(dir.path, name));
+      doc.pages.add(p.join(rel, name));
+      added++;
+    }
+    doc.updatedAt = DateTime.now();
+    await _save();
+    notifyListeners();
+    unawaited(indexDoc(doc));
+    return added;
+  }
+
+  /// Hapus satu halaman (berkas harus tetap punya minimal 1 halaman).
+  Future<bool> removePage(Doc doc, int index) async {
+    if (doc.isPdf || doc.offloaded || doc.pages.length <= 1) return false;
+    if (index < 0 || index >= doc.pages.length) return false;
+    final rel = doc.pages.removeAt(index);
+    final driveId = doc.driveIds.remove(rel);
+    if (driveId != null) pendingDriveTrash.add(driveId);
+    try {
+      final f = fileOf(rel);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+    doc.updatedAt = DateTime.now();
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    await _save();
+    notifyListeners();
+    unawaited(indexDoc(doc));
+    return true;
+  }
+
   /// Putar satu halaman foto 90 derajat (seluruh gambar, tanpa memotong).
   /// Mengembalikan false jika gagal.
   Future<bool> rotatePage(Doc doc, int index) async {
@@ -369,6 +498,10 @@ class Store extends ChangeNotifier {
 
   Future<void> addRestoredDoc(Doc doc) async {
     if (docs.any((d) => d.id == doc.id)) return;
+    if (!allCategories().any((c) => c.name == doc.category)) {
+      customCategories.add(DocCategory(doc.category, Icons.folder_outlined, const Color(0xFF64748B),
+          custom: true));
+    }
     docs.add(doc);
     await _save();
     notifyListeners();

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../security.dart';
 import '../storage.dart';
+import '../widgets/category_editor.dart';
 import '../widgets/common.dart';
 import '../widgets/doc_card.dart';
 import '../widgets/motion.dart';
@@ -275,6 +276,15 @@ class FilesTabState extends State<FilesTab> {
                     style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                   ),
                 ),
+                if (customCategories.any((c) => c.name == _category))
+                  PopupMenuButton<String>(
+                    tooltip: 'Ubah kategori',
+                    onSelected: (v) => _categoryAction(v, _category!),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Ubah kategori')),
+                      PopupMenuItem(value: 'delete', child: Text('Hapus kategori')),
+                    ],
+                  ),
                 _viewToggle(),
               ],
             ),
@@ -379,16 +389,22 @@ class FilesTabState extends State<FilesTab> {
             crossAxisSpacing: 10,
             childAspectRatio: 2.2,
             children: [
-              for (var i = 0; i < kCategories.length; i++)
+              for (final e in allCategories().asMap().entries)
                 StaggerIn(
-                  key: ValueKey(kCategories[i].name),
-                  index: i,
+                  key: ValueKey(e.value.name),
+                  index: e.key,
                   child: _CategoryTile(
-                    category: kCategories[i],
-                    count: all.where((d) => d.category == kCategories[i].name).length,
-                    onTap: () => setState(() => _category = kCategories[i].name),
+                    category: e.value,
+                    count: all.where((d) => d.category == e.value.name).length,
+                    onTap: () => setState(() => _category = e.value.name),
+                    onLongPress: e.value.custom ? () => _categorySheet(e.value) : null,
                   ),
                 ),
+              StaggerIn(
+                key: const ValueKey('+kategori'),
+                index: allCategories().length,
+                child: _AddCategoryTile(onTap: _newCategory),
+              ),
             ],
           ),
         ),
@@ -439,6 +455,68 @@ class FilesTabState extends State<FilesTab> {
           ),
       ],
     );
+  }
+
+  Future<void> _newCategory() async {
+    await showCategoryEditor(context, widget.store);
+  }
+
+  void _categorySheet(DocCategory c) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(c.icon, color: c.color),
+              title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Ubah kategori'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _categoryAction('edit', c.name);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Hapus kategori'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _categoryAction('delete', c.name);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _categoryAction(String action, String name) async {
+    final store = widget.store;
+    final i = customCategories.indexWhere((c) => c.name == name);
+    if (i < 0) return;
+    if (action == 'edit') {
+      final saved = await showCategoryEditor(context, store, existing: customCategories[i]);
+      if (saved != null && mounted && _category == name) setState(() => _category = saved);
+      return;
+    }
+    final n = store.categoryCount(name);
+    final ok = await confirmDialog(
+      context,
+      title: 'Hapus kategori "$name"?',
+      message: n == 0
+          ? 'Kategori ini kosong.'
+          : '$n berkas di dalamnya dipindah ke "Lainnya". Berkasnya tidak dihapus.',
+      yes: 'Hapus kategori',
+      danger: true,
+    );
+    if (!ok) return;
+    await store.deleteCategory(name);
+    if (mounted && _category == name) setState(() => _category = null);
   }
 
   /// Tombol ganti tampilan: daftar ke bawah <-> 2 kotak per baris.
@@ -571,11 +649,17 @@ class FilesTabState extends State<FilesTab> {
 }
 
 class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({required this.category, required this.count, required this.onTap});
+  const _CategoryTile({
+    required this.category,
+    required this.count,
+    required this.onTap,
+    this.onLongPress,
+  });
 
   final DocCategory category;
   final int count;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -587,6 +671,7 @@ class _CategoryTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
@@ -623,6 +708,44 @@ class _CategoryTile extends StatelessWidget {
           ),
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _AddCategoryTile extends StatelessWidget {
+  const _AddCategoryTile({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Pressable(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: scheme.outline, width: 1.2),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add, color: scheme.primary),
+                const SizedBox(width: 6),
+                Text(
+                  'Kategori',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: scheme.primary),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

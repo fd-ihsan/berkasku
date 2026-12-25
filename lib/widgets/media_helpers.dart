@@ -1,8 +1,12 @@
+import 'dart:io';
+import 'dart:math';
+
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:pdfx/pdfx.dart';
 
 /// Buka scanner dokumen Google (deteksi tepi otomatis, potong, putar, filter).
 /// Melempar error jika dibatalkan atau Google Play Services tidak tersedia.
@@ -68,4 +72,42 @@ Future<String?> rotateImage90(String path) async {
   } catch (_) {
     return null;
   }
+}
+
+
+/// Ubah setiap halaman PDF jadi file JPG (sementara). Melempar jika PDF tidak bisa dibaca.
+Future<List<String>> pdfToJpgs(
+  String path, {
+  void Function(int done, int total)? onProgress,
+}) async {
+  final out = <String>[];
+  final tmp = await getTemporaryDirectory();
+  final stamp = DateTime.now().microsecondsSinceEpoch;
+  final doc = await PdfDocument.openFile(path);
+  try {
+    final total = doc.pagesCount;
+    for (var i = 1; i <= total; i++) {
+      onProgress?.call(i, total);
+      final page = await doc.getPage(i);
+      try {
+        final scale = (1500 / min(page.width, page.height)).clamp(1.0, 3.0).toDouble();
+        final img = await page.render(
+          width: page.width * scale,
+          height: page.height * scale,
+          format: PdfPageImageFormat.jpeg,
+          backgroundColor: '#FFFFFF',
+          quality: 85,
+        );
+        if (img == null) continue;
+        final f = File(p.join(tmp.path, 'pdf_${stamp}_$i.jpg'));
+        await f.writeAsBytes(img.bytes);
+        out.add(f.path);
+      } finally {
+        await page.close();
+      }
+    }
+  } finally {
+    await doc.close();
+  }
+  return out;
 }

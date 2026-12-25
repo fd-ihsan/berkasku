@@ -103,14 +103,14 @@ class DriveSync extends ChangeNotifier {
   }
 
   void _onStoreChange() {
-    if (enabled && !syncing && pendingCount > 0) scheduleSync();
+    if (enabled && !syncing && (pendingCount > 0 || store.metaDirty)) scheduleSync();
   }
 
   void scheduleSync({Duration delay = const Duration(seconds: 4)}) {
     if (!enabled || initialPending) return;
     _debounce?.cancel();
     _debounce = Timer(delay, () {
-      if (pendingCount > 0 || lastSync == null) syncNow();
+      if (pendingCount > 0 || lastSync == null || store.metaDirty) syncNow();
     });
   }
 
@@ -379,6 +379,7 @@ class DriveSync extends ChangeNotifier {
       'v': 1,
       'savedAt': DateTime.now().toIso8601String(),
       'profiles': store.profiles.map((e) => e.toJson()).toList(),
+      'categories': customCategories.map((e) => e.toJson()).toList(),
       'docs': store.docs.map((e) {
         final j = e.toJson();
         j.remove('ocr'); // teks hasil baca tidak diunggah
@@ -417,7 +418,10 @@ class DriveSync extends ChangeNotifier {
         await _syncDoc(d);
         work++;
       }
-      if (work > 0 || lastSync == null) await _syncMeta();
+      if (work > 0 || lastSync == null || store.metaDirty) {
+        await _syncMeta();
+        await store.clearMetaDirty();
+      }
       lastSync = DateTime.now();
       await _saveState();
     } catch (e) {
@@ -449,6 +453,10 @@ class DriveSync extends ChangeNotifier {
       final docs = ((j['docs'] as List?) ?? const [])
           .map((e) => Doc.fromJson(e as Map<String, dynamic>))
           .toList();
+      final cats = ((j['categories'] as List?) ?? const [])
+          .map((e) => DocCategory.fromJson(e as Map<String, dynamic>))
+          .toList();
+      await store.mergeCategories(cats);
       await store.mergeProfiles(profiles, replaceEmptyDefault: replaceEmptyDefault);
       var added = 0;
       var failed = 0;

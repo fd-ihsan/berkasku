@@ -5,8 +5,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:pdfx/pdfx.dart';
 
 import '../security.dart';
 import '../storage.dart';
@@ -95,37 +93,14 @@ class _AddDocScreenState extends State<AddDocScreen> {
     final path = (r == null || r.files.isEmpty) ? null : r.files.first.path;
     if (path == null || !mounted) return;
     setState(() => _busyText = 'Membaca PDF...');
-    final out = <String>[];
+    var out = <String>[];
     try {
-      final tmp = await getTemporaryDirectory();
-      final stamp = DateTime.now().microsecondsSinceEpoch;
-      final doc = await PdfDocument.openFile(path);
-      try {
-        final total = doc.pagesCount;
-        for (var i = 1; i <= total; i++) {
-          if (!mounted) return;
-          setState(() => _busyText = 'Mengubah PDF jadi gambar... $i/$total');
-          final page = await doc.getPage(i);
-          try {
-            final scale = (1500 / min(page.width, page.height)).clamp(1.0, 3.0).toDouble();
-            final img = await page.render(
-              width: page.width * scale,
-              height: page.height * scale,
-              format: PdfPageImageFormat.jpeg,
-              backgroundColor: '#FFFFFF',
-              quality: 85,
-            );
-            if (img == null) continue;
-            final f = File(p.join(tmp.path, 'pdf_${stamp}_$i.jpg'));
-            await f.writeAsBytes(img.bytes);
-            out.add(f.path);
-          } finally {
-            await page.close();
-          }
-        }
-      } finally {
-        await doc.close();
-      }
+      out = await pdfToJpgs(
+        path,
+        onProgress: (i, total) {
+          if (mounted) setState(() => _busyText = 'Mengubah PDF jadi gambar... $i/$total');
+        },
+      );
     } catch (_) {
       if (mounted) {
         setState(() => _busyText = null);
@@ -347,7 +322,7 @@ class _AddDocScreenState extends State<AddDocScreen> {
                   const SizedBox(height: 12),
                   _preview(),
                   const SizedBox(height: 20),
-                  MetaFields(draft: _draft, onChanged: () => setState(() {})),
+                  MetaFields(draft: _draft, store: widget.store, onChanged: () => setState(() {})),
                 ],
               ),
             ),

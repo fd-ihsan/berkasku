@@ -13,10 +13,78 @@ class Profile {
 }
 
 class DocCategory {
-  const DocCategory(this.name, this.icon, this.color);
+  const DocCategory(this.name, this.icon, this.color, {this.custom = false, this.iconKey = 'folder'});
   final String name;
   final IconData icon;
   final Color color;
+
+  /// True untuk kategori buatan pengguna (bisa diubah dan dihapus).
+  final bool custom;
+  final String iconKey;
+
+  Map<String, dynamic> toJson() => {'name': name, 'icon': iconKey, 'color': color.toARGB32()};
+
+  factory DocCategory.fromJson(Map<String, dynamic> j) {
+    final key = (j['icon'] as String?) ?? 'folder';
+    return DocCategory(
+      j['name'] as String,
+      kIconChoices[key] ?? Icons.folder_outlined,
+      Color((j['color'] as num?)?.toInt() ?? 0xFF64748B),
+      custom: true,
+      iconKey: kIconChoices.containsKey(key) ? key : 'folder',
+    );
+  }
+}
+
+/// Pilihan ikon untuk kategori buatan sendiri.
+const Map<String, IconData> kIconChoices = {
+  'folder': Icons.folder_outlined,
+  'star': Icons.star_outline,
+  'family': Icons.family_restroom,
+  'child': Icons.child_care,
+  'pet': Icons.pets,
+  'insurance': Icons.shield_outlined,
+  'tax': Icons.receipt_long_outlined,
+  'card': Icons.credit_card,
+  'travel': Icons.flight_outlined,
+  'phone': Icons.smartphone,
+  'law': Icons.gavel,
+  'charity': Icons.volunteer_activism_outlined,
+  'business': Icons.business_center_outlined,
+  'book': Icons.menu_book_outlined,
+  'medical': Icons.medical_services_outlined,
+  'house': Icons.house_outlined,
+  'bike': Icons.two_wheeler,
+  'shop': Icons.shopping_bag_outlined,
+  'lock': Icons.lock_outline,
+  'heart': Icons.favorite_border,
+};
+
+/// Pilihan warna untuk kategori buatan sendiri.
+const List<Color> kColorChoices = [
+  Color(0xFF2563EB),
+  Color(0xFF0891B2),
+  Color(0xFF059669),
+  Color(0xFF65A30D),
+  Color(0xFFCA8A04),
+  Color(0xFFEA580C),
+  Color(0xFFDC2626),
+  Color(0xFFDB2777),
+  Color(0xFF7C3AED),
+  Color(0xFF475569),
+];
+
+/// Kategori buatan pengguna (diisi oleh Store).
+List<DocCategory> customCategories = [];
+
+/// Semua kategori: bawaan, buatan sendiri, lalu "Lainnya" di paling akhir.
+List<DocCategory> allCategories() {
+  final last = kCategories.last;
+  return [
+    ...kCategories.where((c) => c.name != last.name),
+    ...customCategories,
+    last,
+  ];
 }
 
 const List<DocCategory> kCategories = [
@@ -31,14 +99,14 @@ const List<DocCategory> kCategories = [
 ];
 
 IconData categoryIcon(String name) {
-  for (final c in kCategories) {
+  for (final c in allCategories()) {
     if (c.name == name) return c.icon;
   }
   return Icons.folder_outlined;
 }
 
 Color categoryColor(String name) {
-  for (final c in kCategories) {
+  for (final c in allCategories()) {
     if (c.name == name) return c.color;
   }
   return const Color(0xFF64748B);
